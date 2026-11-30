@@ -1,6 +1,6 @@
 import type { CheckedTurn } from "./check.ts";
 import type { Prompt } from "./config.ts";
-import { failed, type Outcome } from "./run.ts";
+import { failed, notJudged, type Outcome, underFolder } from "./run.ts";
 import { WAIVE_TAG } from "./waive-line.ts";
 
 const LABEL = "● gates";
@@ -49,8 +49,13 @@ export function duration(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
+// The gate, with the projects it concerns when it runs in each: one line whatever their number.
+function named({ name, projects = [] }: Outcome): string {
+  return projects.length ? `${name} [${projects.join(", ")}]` : name;
+}
+
 function gateLine(mark: string, outcome: Outcome): string {
-  return `${mark} ${outcome.name} ${paint("dim", duration(outcome.ms))}`;
+  return `${mark} ${named(outcome)} ${paint("dim", duration(outcome.ms))}`;
 }
 
 function skippedLine(skipped: string[]): string {
@@ -69,7 +74,7 @@ function nothingChecked({ changed, skipped }: CheckedTurn, after: string): strin
 // The gate in orange, then the reason the agent gave, under a star.
 function waivedLines(outcome: Outcome, reason: string): string[] {
   return [
-    `${paint("warn", `${WARNING} ${outcome.name}`)} ${paint("dim", duration(outcome.ms))}`,
+    `${paint("warn", `${WARNING} ${named(outcome)}`)} ${paint("dim", duration(outcome.ms))}`,
     `  ${paint("warn", "*")} ${reason}`,
   ];
 }
@@ -225,23 +230,38 @@ export function toolsToInstall(missing: string[], prompt?: Prompt): string {
 /**
  * The report of each failed gate, under its name, how to act on one the turn broke, and the prompt of the repo for it:
  * less the lines the gate omits, each line a helper counts apart said once, in the characters it has, and in its share of a total when the reports have one.
+ * A gate that failed in several projects shares its characters between their blocks the same way, each under its
+ * folder, then names the projects it ran out of time for.
  */
 export function reports({ outcomes, wording = {} }: Pick<CheckedTurn, "outcomes" | "wording">): string[] {
   const { gates = [], prompts, maxTotalReportChars = Infinity } = wording;
-  const red = outcomes.filter(failed).map(({ name, output, broken }) => {
+  const all = outcomes.filter(failed);
+  const red = all.map(({ name, output, broken, blocks = [{ dir: ".", output }] }) => {
     const gate = gates.find((known) => known.name === name);
-    const report = saidOnce(sent(output, gate?.omitLines));
+    const said = blocks.map((block) => ({ ...block, output: saidOnce(sent(block.output, gate?.omitLines)) }));
     const told = [
       ...(broken ? [worded(BROKEN_GATE, prompts?.brokenGate, "\n")] : []),
       ...(gate?.prompt ? [gate.prompt.text] : []),
     ];
-    return { name, told, report, needs: Math.min(report.length, gate?.maxReportChars ?? REPORT_CHARS) };
+    const length = said.reduce((sum, block) => sum + block.output.length, 0);
+    return { name, told, said, needs: Math.min(length, gate?.maxReportChars ?? REPORT_CHARS) };
   });
   const given = shares(
     red.map(({ needs }) => needs),
     maxTotalReportChars,
   );
-  return red.map(({ name, told, report }, at) => [`## ${name}`, ...told, excerpt(report, given[at])].join("\n"));
+  return red.map(({ name, told, said }, at) => {
+    const each = shares(
+      said.map((block) => block.output.length),
+      given[at] ?? 0,
+    );
+    const { unjudged = [] } = all[at] ?? {};
+    const report = [
+      ...said.map((block, of) => underFolder({ ...block, output: excerpt(block.output, each[of]) })),
+      ...(unjudged.length ? [notJudged(unjudged)] : []),
+    ];
+    return [`## ${name}`, ...told, report.join("\n\n")].join("\n");
+  });
 }
 
 /**
@@ -273,12 +293,13 @@ function gateResult({ name, ok, ms, output, timedOut, broken }: Outcome): GateRe
 
 /**
  * A check for a tool to read, such as a CI or a script, where the summary is for its owner and the send-back for the
- * agent: whether it passed, each gate with its status and its whole report, and the notes of the check.
+ * agent: whether it passed, which a gate out of time keeps it from, each gate with its status and its whole report, and
+ * the notes of the check.
  */
 export function results({ outcomes, skipped, ms, note }: CheckedTurn) {
   const gates: GateResult[] = [
     ...outcomes.map(gateResult),
     ...skipped.map((name) => ({ name, status: "skipped" as const })),
   ];
-  return { ok: !outcomes.some(failed), durationMs: Math.round(ms), gates, notes: note ? note.split("\n") : [] };
+  return { ok: outcomes.every(({ ok }) => ok), durationMs: Math.round(ms), gates, notes: note ? note.split("\n") : [] };
 }

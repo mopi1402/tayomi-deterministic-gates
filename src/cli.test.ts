@@ -95,6 +95,21 @@ describe("check", () => {
     );
   });
 
+  test("exits with 1 when a gate is out of time, and its JSON is not ok: nothing was judged", () => {
+    writeFileSync(join(repo, "slow.mjs"), "setTimeout(() => {}, 10_000)");
+    writeFileSync(join(repo, "a.ts"), "1");
+    writeGates(repo, { name: "slow", severity: "error", files: "\\.ts$", run: ["slow.mjs"], timeoutSeconds: 0.2 });
+    assert.equal(cli(["check"]).status, 1);
+    const { status, stdout } = cli(["check", "--format", "json"]);
+    assert.equal(status, 1);
+    const { ok, gates } = JSON.parse(stdout);
+    assert.equal(ok, false);
+    assert.deepEqual(
+      gates.map(({ name, status }: { name: string; status: string }) => [name, status]),
+      [["slow", "timed-out"]],
+    );
+  });
+
   test("prints the usage for a format it does not know, and exits with 2", () => {
     writeGates(repo, { name: "green", severity: "error", files: "\\.ts$", run: ["pass.mjs"] });
     const { status, stdout, stderr } = cli(["check", "--format", "xml"]);

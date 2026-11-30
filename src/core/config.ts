@@ -27,12 +27,15 @@ const FIELDS = new Set([
   "maxReportChars",
   "omitLines",
   "brokenExitCodes",
+  "each",
 ]);
 const WATCH_FIELDS = new Set(["run", "cycleStart", "cycleEnd", "failed", "sync", "frozen"]);
 
 /** In the arguments of a gate: the changed files it looks at, and the commit of the turn start. */
 export const FILES = "{files}";
 export const TURN = "{turn}";
+/** Before the first word of a command: a script of this engine, where another word names one of the repo. */
+export const ENGINE_PREFIX = "{engine}/";
 
 /**
  * A text of the repo for the agent, where the engine has one of its own: added after it, or in its place.
@@ -76,6 +79,11 @@ export interface Gate {
   prompt?: Prompt;
   /** The exit codes of its command that mean it broke, where any other than 0 means it found a problem. */
   brokenExitCodes?: number[];
+  /**
+   * The file that marks a project, such as go.mod: the gate then runs once per project the turn touched, from the
+   * folder of that project, where another gate runs once from the root of the repo.
+   */
+  each?: string;
 }
 
 /**
@@ -273,6 +281,7 @@ function toGate(entry: Entry, maxTimeoutSeconds: number, reportChars: number | u
     prompt,
     omitLines,
     brokenExitCodes,
+    each,
     timeoutSeconds = maxTimeoutSeconds,
     maxReportChars = reportChars,
   } = entry;
@@ -295,6 +304,18 @@ function toGate(entry: Entry, maxTimeoutSeconds: number, reportChars: number | u
   if (omitLines !== undefined && !isPattern(omitLines)) refuse("omitLines is a regular expression");
   if (brokenExitCodes !== undefined && !isExitCodes(brokenExitCodes))
     refuse("brokenExitCodes is a list of exit codes, each a whole number from 1 to 255");
+  if (each !== undefined) {
+    if (typeof each !== "string" || !each || each === "." || each === ".." || /[\\/]/.test(each))
+      refuse("each is the name of the file that marks a project, such as go.mod: a name, not a path");
+    if (compare !== undefined)
+      refuse(
+        "a compared gate reports on the whole repo as the turn starts, before its projects are known: it takes no each",
+      );
+    if (watch !== undefined) refuse("a watch is kept for the whole repo, not for each project: it takes no each");
+    // Such a script takes the folder it runs in for the root of the repo: in a project, it would read nothing.
+    if (run[0]?.startsWith(ENGINE_PREFIX))
+      refuse("a script of the engine reads the repo from its root: it takes no each");
+  }
   const told = prompt === undefined ? undefined : (toPrompt(prompt) ?? refuse(`prompt is ${PROMPT_SHAPE}`));
   return {
     name,
@@ -311,6 +332,7 @@ function toGate(entry: Entry, maxTimeoutSeconds: number, reportChars: number | u
     ...(maxReportChars === undefined ? {} : { maxReportChars }),
     ...(omitLines === undefined ? {} : { omitLines }),
     ...(brokenExitCodes === undefined ? {} : { brokenExitCodes }),
+    ...(each === undefined ? {} : { each }),
   };
 }
 

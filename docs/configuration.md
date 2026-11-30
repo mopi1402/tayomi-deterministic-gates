@@ -31,6 +31,7 @@ The gates of a repo live in `.gates.json` at its root, committed. Each one names
 | `prompt`          | A text for the agent, given under the name of the gate when it is red. See [the prompts](#the-prompts-of-the-repo).                                                                                                 |
 | `maxReportChars`  | The most characters of its report the agent is sent, for this gate. See [the settings](#the-settings-of-the-whole-check).                                                                                           |
 | `omitLines`       | A regular expression for the lines of its report the agent is never sent, such as the frames of a stack: `^\\s+at `. It changes no verdict, and a report it would empty is sent whole.                              |
+| `each`            | The name of a file that marks a project, such as `go.mod`: the gate runs once per project the turn touched, from the folder of that project. See [a repo of several projects](#a-repo-of-several-projects).         |
 | `brokenExitCodes` | The exit codes of its command that mean it broke rather than found a problem, as `[2]` for ESLint: the agent is then told to repair the gate, not the code. A compared gate needs none: it broke on any code but 0. |
 
 ## A compared gate whose lines print otherwise
@@ -56,6 +57,28 @@ Node is the one the repo pins as a package, in `node_modules/.bin`, as npx finds
 In the arguments, `{files}` expands to the changed files the gate looks at, and `{turn}` to the commit that holds the tree as the turn started.
 
 A gate whose entry is wrong, such as with an unknown field, is left out and named in the summary, and the other gates still run.
+
+## A repo of several projects
+
+A gate runs its command from the root of the repo. In a repo of several projects, each in a folder of its own, a tool such as `go` finds nothing there. `each` names the file that marks a project, and the gate runs once per project the turn touched, from the folder of that project:
+
+```json
+{
+  "name": "vet",
+  "severity": "error",
+  "files": "(\\.go|(^|/)go\\.(mod|sum))$",
+  "each": "go.mod",
+  "run": ["go", "vet", "./..."]
+}
+```
+
+The project of a changed file is the nearest folder above it that holds the marker, up to the root of the repo: a file of `cli/test/` goes to `cli/test/go.mod` when there is one, else to `cli/go.mod`. A file with no marker above it starts nothing, which leaves out the folders the tool has nothing to do in, with no pattern per project. `{files}` expands to the files of the project, relative to its folder. The program is still found from the root of the repo, as any gate finds it.
+
+The gate stays one gate. Its line in the summary names the projects it failed in, as in `vet [api, jobs]`, its report holds a block per failed project, under the folder its paths are relative to, and it is waived by its name. A project at the root of the repo is not named, so a repo of one project reads as it does without `each`.
+
+As many projects run at once as the machine has cores. When the agent stops, the time of the gate is for all its projects together, and a project it has no time left for is named as not judged. Under `check`, each project has that time whole, and the gate runs in every project of the repo.
+
+`each` is for a tool found on the `PATH` or at the root of the repo, such as Go or Python ones. A tool installed in the `node_modules` of a package, as pnpm installs them, is not found: programs are looked up from the root. A gate with `each` takes neither `compare` nor `watch`, and its command is never a script of the engine under `{engine}/`: such an entry is left out and named in the summary.
 
 ## A gate that keeps a watch
 

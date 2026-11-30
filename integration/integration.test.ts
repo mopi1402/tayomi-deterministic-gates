@@ -452,6 +452,66 @@ describe("the catalogs", { concurrency: SIDE_BY_SIDE }, () => {
   }
 });
 
+// A repo of several Go modules, one nested in another, with none at its root, next to a folder that holds no Go: the
+// gates of the Go catalog run in each module the turn touched, from its folder, and in no other place.
+describe("a repo of several Go modules, with none at its root", { concurrency: SIDE_BY_SIDE ? 2 : 1 }, () => {
+  const entries = readCatalogs(CATALOG_DIR).flatMap((catalog) => (catalog.id === "go" ? catalog.entries : []));
+  const inEach = ["build", "vet", "test", "lint"];
+  const BROKEN =
+    "package main\n\nfunc main() {\n\tprintln(Double(missing))\n}\n\nfunc Double(n int) int {\n\treturn n * 2\n}\n";
+
+  test("passes every gate on a clean change in two of them", async () => {
+    for (const entry of entries) assertInstalled("go", entry);
+    const { decision, systemMessage } = await turn("go-modules", entries, {
+      edits: {
+        "api/sum.go":
+          "package main\n\n// Sum adds two integers, left to right.\nfunc Sum(a, b int) int {\n\treturn a + b\n}\n",
+        "cli/test/main.go":
+          'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(Double(3))\n}\n\n// Double gives twice a number.\nfunc Double(n int) int {\n\treturn n * 2\n}\n',
+      },
+    });
+    assert.equal(decision, undefined, systemMessage);
+    assert.match(systemMessage, new RegExp(`${entries.length}/${entries.length} gates green`));
+    assert.doesNotMatch(systemMessage, /skipped|\[/);
+  });
+
+  test("is red on a fault in one module, the nested one, and names that module alone", async () => {
+    const { decision, reason, systemMessage } = await turn("go-modules", entries, {
+      edits: {
+        "cli/test/main.go": BROKEN,
+        "api/sum.go": "package main\n\n// Sum adds.\nfunc Sum(a, b int) int {\n\treturn a + b\n}\n",
+      },
+    });
+    assert.equal(decision, "block", systemMessage);
+    assert.match(systemMessage, /^✗ build \[cli\/test\] /m);
+    assert.match(
+      reason ?? "",
+      /^## build\nin cli\/test, paths relative to it:\n# example\.com\/cli\/test\n\.\/main\.go:4:\d+: undefined: missing/m,
+    );
+    assert.doesNotMatch(reason ?? "", /in (api|cli),/);
+  });
+
+  test("lints only what the turn added, from the folder of a module", async () => {
+    const { decision, reason, systemMessage } = await turn("go-modules", entries, {
+      edits: { "cli/unused.go": "package main\n\nfunc unused() {}\n" },
+    });
+    assert.equal(decision, "block", systemMessage);
+    assert.match(systemMessage, /^✗ lint \[cli\] /m);
+    assert.match(reason ?? "", /^## lint\nin cli, paths relative to it:\n[^#]*unused\.go/m);
+  });
+
+  test("runs none of them for a change outside any module", async () => {
+    const { decision, systemMessage } = await turn("go-modules", entries, {
+      edits: { "docs/snippet.go": "package docs\n" },
+    });
+    assert.equal(decision, undefined, systemMessage);
+    assert.match(
+      systemMessage,
+      new RegExp(`${inEach.map((name) => `- ${name}`).join("  ")}  · no matching file changed`),
+    );
+  });
+});
+
 // What a repo sets in its gates file reaches the agent through the hook, and the command of the gate.
 describe("the settings of a repo", () => {
   test("word a send-back whole once a session, and the report of a gate", async () => {

@@ -170,10 +170,10 @@ summary { cursor: pointer; color: var(--muted); }
 </section>
 <section id="go">
 <h2>Go</h2>
-<p>Gates for a Go module. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.</p>
+<p>Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.</p>
 <article id="go/build">
 <h3><code>go/build</code></h3>
-<p>Builds every package of the module.</p>
+<p>Builds every package of each module the turn touched.</p>
 <dl>
 <dt>Runs</dt><dd><code>go build ./...</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.go|(^|/)go\.(mod|sum))$</code></dd>
@@ -183,6 +183,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;name&quot;: &quot;build&quot;,
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.go|(^|/)go\\.(mod|sum))$&quot;,
+  &quot;each&quot;: &quot;go.mod&quot;,
   &quot;run&quot;: [
     &quot;go&quot;,
     &quot;build&quot;,
@@ -192,7 +193,7 @@ summary { cursor: pointer; color: var(--muted); }
 </article>
 <article id="go/vet">
 <h3><code>go/vet</code></h3>
-<p>Runs go vet on every package: the suspicious constructs the compiler accepts.</p>
+<p>Runs go vet on every package of each module the turn touched: the suspicious constructs the compiler accepts.</p>
 <dl>
 <dt>Runs</dt><dd><code>go vet ./...</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.go|(^|/)go\.(mod|sum))$</code></dd>
@@ -202,6 +203,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;name&quot;: &quot;vet&quot;,
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.go|(^|/)go\\.(mod|sum))$&quot;,
+  &quot;each&quot;: &quot;go.mod&quot;,
   &quot;run&quot;: [
     &quot;go&quot;,
     &quot;vet&quot;,
@@ -231,7 +233,7 @@ summary { cursor: pointer; color: var(--muted); }
 </article>
 <article id="go/test">
 <h3><code>go/test</code></h3>
-<p>Runs the tests of every package. Go caches the result of a package that did not change, so only the packages the turn touched run again.</p>
+<p>Runs the tests of every package of each module the turn touched. Go caches the result of a package that did not change, so only the packages the turn touched run again.</p>
 <dl>
 <dt>Runs</dt><dd><code>go test ./...</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.go|(^|/)go\.(mod|sum))$</code></dd>
@@ -241,6 +243,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;name&quot;: &quot;test&quot;,
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.go|(^|/)go\\.(mod|sum))$&quot;,
+  &quot;each&quot;: &quot;go.mod&quot;,
   &quot;run&quot;: [
     &quot;go&quot;,
     &quot;test&quot;,
@@ -250,7 +253,7 @@ summary { cursor: pointer; color: var(--muted); }
 </article>
 <article id="go/lint">
 <h3><code>go/lint</code></h3>
-<p>Lints with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).</p>
+<p>Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).</p>
 <dl>
 <dt>Runs</dt><dd><code>golangci-lint run --new-from-rev {turn}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.go$</code></dd>
@@ -260,6 +263,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;name&quot;: &quot;lint&quot;,
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.go$&quot;,
+  &quot;each&quot;: &quot;go.mod&quot;,
   &quot;run&quot;: [
     &quot;golangci-lint&quot;,
     &quot;run&quot;,

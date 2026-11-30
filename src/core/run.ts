@@ -1,9 +1,11 @@
 import { execFile, type ExecFileException } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { FILES, type Gate, isCompared, TURN } from "./config.ts";
+import { ENGINE_PREFIX, FILES, type Gate, isCompared, TURN } from "./config.ts";
 import { isRecord, messageOf, readJsonFile } from "./json.ts";
+import type { Project } from "./projects.ts";
 
 export interface Outcome {
   name: string;
@@ -18,6 +20,18 @@ export interface Outcome {
    * nothing tells a gate the turn broke from one that broke before it, but the agent is told to repair it.
    */
   broken?: boolean;
+  /** For a gate that runs in each project: the folders of the ones it failed in, the root of the repo left out. */
+  projects?: string[];
+  /** For a gate that runs in each project: what each of the ones it failed in said, which its output holds too. */
+  blocks?: Block[];
+  /** For such a gate that failed: the folders of the projects it ran out of time for, so did not judge. */
+  unjudged?: string[];
+}
+
+/** What a gate said in one project, by the folder of the project: a dot for the root of the repo. */
+export interface Block {
+  dir: string;
+  output: string;
 }
 
 /** A gate that judged the turn and found a problem, or that broke: the only kinds that send the agent back. */
@@ -52,7 +66,6 @@ export function headed(own: string, lines: string[], env = process.env): string 
 }
 
 const MAX_OUTPUT_MB = 16;
-const ENGINE_PREFIX = "{engine}/";
 
 /** A script of this engine: its .ts source, or the .js it is built to when the engine runs from its npm package. */
 function engineScript(name: string): string {
@@ -209,7 +222,8 @@ interface Executed {
   exitCode?: number;
 }
 
-async function execute(root: string, gate: Gate, args: string[]): Promise<Executed> {
+/** Starts the command of a gate, found from the root of the repo, in the folder given: the root, or a project. */
+async function execute(root: string, gate: Gate, args: string[], cwd = root): Promise<Executed> {
   const started = performance.now();
   const [name = ""] = gate.run;
   // A gate that cannot start fails alone: the other gates of the turn still report.
@@ -230,15 +244,16 @@ async function execute(root: string, gate: Gate, args: string[]): Promise<Execut
       command.file,
       [...command.args, ...args],
       {
-        cwd: root,
-        timeout: gate.timeoutSeconds * 1000,
+        cwd,
+        // In whole milliseconds, as Node wants them: what is left of a shared time is not.
+        timeout: Math.ceil(gate.timeoutSeconds * 1000),
         maxBuffer: MAX_OUTPUT_MB * 1024 * 1024,
         env: { ...toolEnv(root), ...(gate.prompt?.replace ? { [PROMPT_REPLACED]: "1" } : {}) },
       },
       (error, stdout, stderr) => {
         resolve({
           ok: !error,
-          output: outputOf(root, gate, command, error, `${stdout}${stderr}`),
+          output: outputOf(root, gate, command, error, `${stdout}${stderr}`, cwd),
           ms: performance.now() - started,
           timedOut: error?.killed === true && error.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
           cannotStart: error?.code === "ENOENT",
@@ -255,20 +270,25 @@ function outputOf(
   command: Command,
   error: ExecFileException | null,
   printed: string,
+  cwd: string,
 ): string {
   if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER")
     return `Printed more than ${MAX_OUTPUT_MB} MB: too much for the end of a turn. Make it quieter, or move it to CI.`;
-  if (error?.killed === true)
-    return `Out of time after ${gate.timeoutSeconds} s, so not judged. Make it faster, or move it to CI.`;
+  if (error?.killed === true) return outOfTime(gate);
   if (error?.code === "ENOENT") return command.missing;
-  const said = cleaned(root, printed);
+  const said = cleaned(root, printed, cwd);
   if (said || !error) return said;
   return `exit code ${String(error.code)}, no output`;
 }
 
-/** What a tool printed, for the agent: some tools colour despite NO_COLOR, and absolute paths only cost it tokens. */
-export function cleaned(root: string, printed: string): string {
-  return stripVTControlCharacters(printed).split(`${root}${sep}`).join("").trim();
+/**
+ * What a tool printed, for the agent: some tools colour despite NO_COLOR, and absolute paths only cost it tokens. A
+ * tool that ran in a project loses the path of that folder first, so its files read as the relative paths it prints.
+ */
+export function cleaned(root: string, printed: string, cwd = root): string {
+  return [cwd, root]
+    .reduce((text, dir) => text.split(`${dir}${sep}`).join(""), stripVTControlCharacters(printed))
+    .trim();
 }
 
 /**
@@ -308,15 +328,104 @@ export async function check(
   baseline: string | undefined,
   elsewhere = false,
 ): Promise<Outcome> {
-  const executed = await execute(root, gate, argumentsOf(gate, files, turn));
+  const outcome = await ranIn(root, gate, files, turn);
+  if (!outcome.ok || !isCompared(gate)) return outcome;
+  return { ...outcome, ...addedLines(gate, outcome.output, baseline, files, elsewhere) };
+}
+
+/** What the command of a gate says of the files given, run once in a folder: by its exit code alone. */
+async function ranIn(root: string, gate: Gate, files: string[], turn: string, cwd = root): Promise<Outcome> {
+  const executed = await execute(root, gate, argumentsOf(gate, files, turn), cwd);
   const { ok, output, ms, timedOut, cannotStart, exitCode = 0 } = executed;
   const ran = { name: gate.name, ms, report: ok ? output : undefined };
   if (timedOut) return { ...ran, ok, output, timedOut };
   // A compared gate exits with 0 when it finds problems: any other code is its command that broke.
   const broke = cannotStart || isCompared(gate) || gate.brokenExitCodes?.includes(exitCode);
-  if (!ok && broke) return { ...ran, ok, output, broken: true };
-  if (!isCompared(gate) || !ok) return { ...ran, ok, output };
-  return { ...ran, ...addedLines(gate, output, baseline, files, elsewhere) };
+  return { ...ran, ok, output, ...(!ok && broke ? { broken: true } : {}) };
+}
+
+const ROOT = ".";
+
+/** What a project said, under its folder: a tool prints its paths from where it runs. The root needs no telling. */
+export function underFolder({ dir, output }: Block): string {
+  return dir === ROOT ? output : `in ${dir}, paths relative to it:\n${output}`;
+}
+
+/** What a failed gate says last of the projects it ran out of time for. */
+export function notJudged(dirs: string[]): string {
+  return `out of time, so not judged: ${dirs.join(", ")}`;
+}
+
+function outOfTime(gate: Gate): string {
+  return `Out of time after ${gate.timeoutSeconds} s, so not judged. Make it faster, or move it to CI.`;
+}
+
+// Runs a task on each item, at most so many at once, and gives what they returned in the order of the items.
+async function pooled<Item, Result>(items: Item[], limit: number, run: (item: Item) => Promise<Result>) {
+  const results: Result[] = [];
+  let next = 0;
+  const worker = async () => {
+    for (let at = next++; at < items.length; at = next++) results[at] = await run(items[at] as Item);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/**
+ * Runs a gate once in each project given, from the folder of the project, and gives one outcome for them all: the
+ * gate stays one gate, with one name to report under and to waive. It is red when a project failed, with the report
+ * of each failed project under its folder, broken when one broke, and out of time when none failed and one ran out
+ * of it. As many projects run at once as the machine has cores: a build takes them all by itself. With a shared
+ * time, as at the stop, the time of the gate is for all its projects, and one whose turn comes too late is not
+ * started; otherwise each has it whole.
+ */
+export async function checkEach(
+  root: string,
+  gate: Gate,
+  projects: Project[],
+  turn: string,
+  sharedTime = false,
+): Promise<Outcome> {
+  const started = performance.now();
+  const ran = await pooled(projects, availableParallelism(), async ({ dir, files }) => {
+    const left = sharedTime ? gate.timeoutSeconds - (performance.now() - started) / 1000 : gate.timeoutSeconds;
+    if (left <= 0) return { dir, name: gate.name, ok: false, ms: 0, output: "", report: undefined, timedOut: true };
+    return { dir, ...(await ranIn(root, { ...gate, timeoutSeconds: left }, files, turn, join(root, dir))) };
+  });
+  const merged = { name: gate.name, ms: performance.now() - started, report: undefined };
+  const named = (outcomes: { dir: string }[]) => outcomes.map(({ dir }) => dir).filter((dir) => dir !== ROOT);
+  const red = ran.filter(failed);
+  const late = ran.filter(({ timedOut }) => timedOut);
+  if (red.length) {
+    const blocks = red.map(({ dir, output }) => ({ dir, output }));
+    // The root is named here, where nothing else would say a project was left.
+    const unjudged = late.map(({ dir }) => dir);
+    return {
+      ...merged,
+      ok: false,
+      output: [...blocks.map(underFolder), ...(unjudged.length ? [notJudged(unjudged)] : [])].join("\n\n"),
+      blocks,
+      ...(red.some(({ broken }) => broken) ? { broken: true } : {}),
+      ...(named(red).length ? { projects: named(red) } : {}),
+      ...(unjudged.length ? { unjudged } : {}),
+    };
+  }
+  if (late.length)
+    return {
+      ...merged,
+      ok: false,
+      output: outOfTime(gate),
+      timedOut: true,
+      ...(named(late).length ? { projects: named(late) } : {}),
+    };
+  return {
+    ...merged,
+    ok: true,
+    output: ran
+      .map(({ output }) => output)
+      .filter(Boolean)
+      .join("\n"),
+  };
 }
 
 /**

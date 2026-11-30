@@ -1,9 +1,9 @@
 {
   "title": "Go",
-  "description": "Gates for a Go module. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
+  "description": "Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
   "gates": [
     {
-      "description": "Builds every package of the module.",
+      "description": "Builds every package of each module the turn touched.",
       "requires": [
         {
           "tool": "go",
@@ -14,11 +14,12 @@
         "name": "build",
         "severity": "error",
         "files": "(\\.go|(^|/)go\\.(mod|sum))$",
+        "each": "go.mod",
         "run": ["go", "build", "./..."]
       }
     },
     {
-      "description": "Runs go vet on every package: the suspicious constructs the compiler accepts.",
+      "description": "Runs go vet on every package of each module the turn touched: the suspicious constructs the compiler accepts.",
       "requires": [
         {
           "tool": "go",
@@ -29,6 +30,7 @@
         "name": "vet",
         "severity": "error",
         "files": "(\\.go|(^|/)go\\.(mod|sum))$",
+        "each": "go.mod",
         "run": ["go", "vet", "./..."]
       }
     },
@@ -49,7 +51,7 @@
       }
     },
     {
-      "description": "Runs the tests of every package. Go caches the result of a package that did not change, so only the packages the turn touched run again.",
+      "description": "Runs the tests of every package of each module the turn touched. Go caches the result of a package that did not change, so only the packages the turn touched run again.",
       "requires": [
         {
           "tool": "go",
@@ -60,11 +62,12 @@
         "name": "test",
         "severity": "error",
         "files": "(\\.go|(^|/)go\\.(mod|sum))$",
+        "each": "go.mod",
         "run": ["go", "test", "./..."]
       }
     },
     {
-      "description": "Lints with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).",
+      "description": "Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).",
       "requires": [
         {
           "tool": "golangci-lint",
@@ -75,6 +78,7 @@
         "name": "lint",
         "severity": "error",
         "files": "\\.go$",
+        "each": "go.mod",
         "run": ["golangci-lint", "run", "--new-from-rev", "{turn}"]
       }
     },

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { checkAll, checkTurn, startTurn } from "./check.ts";
 import { gatesOf, readGatesFiles } from "./config.ts";
@@ -269,6 +270,197 @@ describe("a file the turn deleted", () => {
       ["whole"],
     );
     assert.deepEqual(turn.skipped, ["named"]);
+  });
+});
+
+describe("a gate that runs in each project", () => {
+  // Says the folder it runs in and the files it is given, and fails in a folder that holds bad.ts.
+  const tool = [
+    'import { existsSync } from "node:fs";',
+    'import { basename } from "node:path";',
+    'console.log(`${basename(process.cwd())}: ${process.argv.slice(2).join(" ")}`);',
+    'process.exit(existsSync("bad.ts") ? 1 : 0);',
+  ].join("\n");
+  const gate = {
+    name: "each",
+    severity: "error",
+    files: "\\.ts$",
+    each: "project.json",
+    run: ["tools/tool.mjs", "{files}"],
+  };
+  const write = (...paths: string[]) => {
+    for (const path of paths) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), String(Math.random()));
+    }
+  };
+  const each = async (check: () => ReturnType<typeof checkTurn>) => {
+    const turn = await check();
+    return { ...turn, each: turn.outcomes.find(({ name }) => name === "each") };
+  };
+
+  beforeEach(() => {
+    mkdirSync(join(repo, "tools"));
+    writeFileSync(join(repo, "tools/tool.mjs"), tool);
+    write("api/project.json", "api/a.ts", "api/src/b.ts", "jobs/project.json", "jobs/c.ts", "web/project.json");
+    write("web/d.ts", "docs/e.ts");
+    gates(gate);
+  });
+
+  test("runs once per project the turn touched, from its folder, with the files of the project relative to it", async () => {
+    await startTurn(session, repo);
+    write("api/a.ts", "api/src/b.ts", "jobs/c.ts", "docs/e.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.equal(turn.each?.ok, true);
+    assert.equal(turn.each?.output, "api: a.ts src/b.ts\njobs: c.ts");
+  });
+
+  test("runs nothing for a file with no marker above it, and is then skipped", async () => {
+    await startTurn(session, repo);
+    write("docs/e.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.deepEqual(turn.outcomes, []);
+    assert.deepEqual(turn.skipped, ["each"]);
+  });
+
+  test("is red when one project fails, names it, and reports that project alone under its folder", async () => {
+    await startTurn(session, repo);
+    write("api/a.ts", "jobs/bad.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.equal(turn.each?.ok, false);
+    assert.deepEqual(turn.each?.projects, ["jobs"]);
+    assert.equal(turn.each?.output, "in jobs, paths relative to it:\njobs: bad.ts");
+  });
+
+  test("reports each failed project in a block of its own", async () => {
+    await startTurn(session, repo);
+    write("api/bad.ts", "jobs/bad.ts", "web/d.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.deepEqual(turn.each?.projects, ["api", "jobs"]);
+    assert.equal(
+      turn.each?.output,
+      "in api, paths relative to it:\napi: bad.ts\n\nin jobs, paths relative to it:\njobs: bad.ts",
+    );
+  });
+
+  test("is told as broken when its command breaks in a project", async () => {
+    gates({ ...gate, brokenExitCodes: [1] });
+    await startTurn(session, repo);
+    write("jobs/bad.ts");
+    assert.equal((await each(() => checkTurn(session, repo))).each?.broken, true);
+  });
+
+  test("names no folder for a project at the root of the repo, and reports as a gate that runs once", async () => {
+    write("project.json", "bad.ts");
+    rmSync(join(repo, "api/project.json"));
+    await startTurn(session, repo);
+    write("api/a.ts", "bad.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.equal(turn.each?.ok, false);
+    assert.equal(turn.each?.projects, undefined);
+    assert.match(turn.each?.output ?? "", /^[^\n]+: api\/a\.ts bad\.ts$/);
+  });
+
+  test("skips a project whose files are all deleted, when it is given the files", async () => {
+    await startTurn(session, repo);
+    rmSync(join(repo, "api/a.ts"));
+    write("jobs/c.ts");
+    assert.equal((await each(() => checkTurn(session, repo))).each?.output, "jobs: c.ts");
+  });
+
+  test("runs in the project of a deleted file, when it reads the whole project", async () => {
+    gates({ ...gate, run: ["tools/tool.mjs"] });
+    await startTurn(session, repo);
+    rmSync(join(repo, "api/a.ts"));
+    assert.equal((await each(() => checkTurn(session, repo))).each?.output, "api:");
+  });
+
+  test("prints a file of the project relative to its folder, and one of another project relative to the root", async () => {
+    const said = `${join(repo, "jobs", "c.ts")} uses ${join(repo, "api", "a.ts")}`;
+    writeFileSync(join(repo, "tools/tool.mjs"), `console.log(${JSON.stringify(said)}); process.exit(1);`);
+    await startTurn(session, repo);
+    write("jobs/c.ts");
+    const turn = await each(() => checkTurn(session, repo));
+    assert.deepEqual(turn.each?.blocks, [{ dir: "jobs", output: "c.ts uses api/a.ts" }]);
+  });
+
+  test("runs in every project of the repo on a check of the whole repo", async () => {
+    const all = await each(() => checkAll(repo));
+    assert.equal(all.each?.output, "api: a.ts src/b.ts\njobs: c.ts\nweb: d.ts");
+  });
+});
+
+describe("a gate that runs in more projects than the machine has cores", () => {
+  const cores = availableParallelism();
+  // One project more than may run at once: the last one waits for a free slot.
+  const dirs = Array.from({ length: cores + 1 }, (_, at) => `p${String(at).padStart(3, "0")}`);
+  const last = dirs.at(-1) ?? "";
+  // Marks in a log of the repo when it starts and ends, works for a second, and fails in a folder that holds bad.ts.
+  const tool = [
+    'import { appendFileSync, existsSync } from "node:fs";',
+    'const log = new URL("../log", import.meta.url);',
+    'appendFileSync(log, "+");',
+    "await new Promise((done) => setTimeout(done, 1000));",
+    'appendFileSync(log, "-");',
+    'process.exit(existsSync("bad.ts") ? 1 : 0);',
+  ].join("\n");
+  const gate = { name: "each", severity: "error", files: "\\.ts$", each: "project.json", run: ["tools/tool.mjs"] };
+  const touch = (...files: string[]) => {
+    for (const file of files) writeFileSync(join(repo, file), String(Math.random()));
+  };
+
+  beforeEach(() => {
+    mkdirSync(join(repo, "tools"));
+    writeFileSync(join(repo, "tools/tool.mjs"), tool);
+    writeFileSync(join(repo, ".gitignore"), "log\n");
+    for (const dir of dirs) {
+      mkdirSync(join(repo, dir));
+      touch(`${dir}/project.json`, `${dir}/a.ts`);
+    }
+    gates({ ...gate, timeoutSeconds: 1.7 });
+  });
+
+  test("runs at most as many of them at once as there are cores", async () => {
+    gates({ ...gate, timeoutSeconds: 30 });
+    const all = await checkAll(repo);
+    assert.equal(all.outcomes[0]?.ok, true);
+    let running = 0;
+    const most = Math.max(
+      ...[...readFileSync(join(repo, "log"), "utf8")].map((mark) => (running += mark === "+" ? 1 : -1)),
+    );
+    assert.equal(most, cores);
+  });
+
+  test("shares its time between them at the stop: one that waited too long is out of time, and named", async () => {
+    await startTurn(session, repo);
+    touch(...dirs.map((dir) => `${dir}/a.ts`));
+    const [each] = (await checkTurn(session, repo)).outcomes;
+    assert.equal(each?.timedOut, true);
+    assert.equal(each?.ok, false);
+    assert.deepEqual(each?.projects, [last]);
+    assert.equal(each?.output, "Out of time after 1.7 s, so not judged. Make it faster, or move it to CI.");
+  });
+
+  test("is red when a project failed, and says which ones it ran out of time for", async () => {
+    await startTurn(session, repo);
+    touch(...dirs.map((dir) => `${dir}/a.ts`), "p000/bad.ts");
+    const [each] = (await checkTurn(session, repo)).outcomes;
+    assert.equal(each?.timedOut, undefined);
+    assert.equal(each?.ok, false);
+    assert.deepEqual(each?.projects, ["p000"]);
+    assert.deepEqual(each?.unjudged, [last]);
+    assert.match(
+      each?.output ?? "",
+      new RegExp(`^in p000, paths relative to it:\\n[^]*\\n\\nout of time, so not judged: ${last}$`),
+    );
+  });
+
+  test("gives each of them the whole time of the gate on a check of the whole repo", async () => {
+    const all = await checkAll(repo);
+    assert.deepEqual(
+      all.outcomes.map(({ ok, timedOut }) => ({ ok, timedOut })),
+      [{ ok: true, timedOut: undefined }],
+    );
   });
 });
 

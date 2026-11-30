@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { outcome, ran } from "../testing.ts";
-import { duration, excerpt, failures, results, summary, toolsToInstall } from "./report.ts";
+import { duration, excerpt, failures, reports, results, summary, toolsToInstall } from "./report.ts";
 
 const shown = (text: string) => stripVTControlCharacters(text).split("\n");
 
@@ -52,6 +52,26 @@ describe("excerpt", () => {
 });
 
 describe("summary", () => {
+  test("names, after a red gate that runs in each project, the projects it failed in", () => {
+    const outcomes = [{ ...outcome("vet", false, 1200), projects: ["api", "jobs"] }, outcome("lint", true)];
+    assert.deepEqual(shown(summary(ran(outcomes, [], 1300))), [
+      "● gates  1/2 gates green in 1.3 s",
+      "✗ vet [api, jobs] 1.2 s",
+      "✓ lint 10 ms",
+    ]);
+  });
+
+  test("names, after a gate out of time, the projects it did not judge", () => {
+    const outcomes = [{ ...outcome("vet", false, 45_000), timedOut: true, projects: ["jobs"] }];
+    assert.equal(shown(summary(ran(outcomes, [], 45_000)))[1], "⏱ vet [jobs] 45.0 s");
+  });
+
+  test("names the projects of a gate the agent waived too", () => {
+    const outcomes = [{ ...outcome("vet", false, 1200), projects: ["jobs"] }];
+    const waived = [{ name: "vet", reason: "the report is wrong" }];
+    assert.equal(shown(summary(ran(outcomes, [], 1300), "", waived))[1], "⚠︎ vet [jobs] 1.2 s");
+  });
+
   test("totals, then each failure, then the passes on one line, slowest first", () => {
     const outcomes = [outcome("lint", true, 300), outcome("tests", false, 5000), outcome("clones", true, 900)];
     assert.deepEqual(shown(summary(ran(outcomes, [], 5100), "the agent is sent back to fix it")), [
@@ -304,10 +324,10 @@ describe("results", () => {
     });
   });
 
-  test("are ok when no gate failed, a gate out of time included", () => {
+  test("are not ok with a gate out of time: nothing judged it", () => {
     const turn = ran([outcome("lint", true, 10), { ...outcome("clones", false, 5000), timedOut: true }]);
     assert.deepEqual(results(turn), {
-      ok: true,
+      ok: false,
       durationMs: 20,
       gates: [
         { name: "lint", status: "passed", durationMs: 10 },
@@ -315,5 +335,44 @@ describe("results", () => {
       ],
       notes: [],
     });
+  });
+});
+
+describe("the report of a gate that failed in several projects", () => {
+  const long = Array.from({ length: 200 }, (_, at) => `main.go:${at}: a problem`).join("\n");
+  const vet = (...blocks: { dir: string; output: string }[]) => ({
+    ...outcome("vet", false),
+    output: "unused",
+    blocks,
+  });
+
+  test("holds a block per project, under its folder, and none for the root of the repo", () => {
+    const outcomes = [vet({ dir: ".", output: "root.go:1: a problem" }, { dir: "jobs", output: "main.go:2: another" })];
+    assert.deepEqual(reports({ outcomes }), [
+      "## vet\nroot.go:1: a problem\n\nin jobs, paths relative to it:\nmain.go:2: another",
+    ]);
+  });
+
+  test("shares the characters of the gate between its blocks: a short one whole, and no heading cut", () => {
+    const outcomes = [vet({ dir: "api", output: long }, { dir: "jobs", output: "main.go:2: another" })];
+    const [report = ""] = reports({ outcomes, wording: { gates: [{ name: "vet", maxReportChars: 600 }] } });
+    assert.match(report, /^## vet\nin api, paths relative to it:\nmain\.go:0: a problem\n/);
+    assert.match(report, /lines cut/);
+    assert.ok(report.endsWith("main.go:199: a problem\n\nin jobs, paths relative to it:\nmain.go:2: another"));
+    assert.ok(report.length < 800, String(report.length));
+  });
+
+  test("ends with the projects the gate ran out of time for", () => {
+    const outcomes = [{ ...vet({ dir: "api", output: "a problem" }), unjudged: ["jobs", "web"] }];
+    assert.deepEqual(reports({ outcomes }), [
+      "## vet\nin api, paths relative to it:\na problem\n\nout of time, so not judged: jobs, web",
+    ]);
+  });
+
+  test("omits the lines the gate omits in each block", () => {
+    const outcomes = [vet({ dir: "api", output: "a problem\n  at frame" }, { dir: "jobs", output: "  at frame\nb" })];
+    assert.deepEqual(reports({ outcomes, wording: { gates: [{ name: "vet", omitLines: "^\\s+at " }] } }), [
+      "## vet\nin api, paths relative to it:\na problem\n\nin jobs, paths relative to it:\nb",
+    ]);
   });
 });

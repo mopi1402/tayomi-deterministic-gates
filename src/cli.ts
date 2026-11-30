@@ -4,7 +4,6 @@ import { checkAll } from "./core/check.ts";
 import { configuredRoot } from "./core/config.ts";
 import { messageOf } from "./core/json.ts";
 import { broken, reports, results, summary } from "./core/report.ts";
-import { failed } from "./core/run.ts";
 import { HOOK_EVENTS, handleHook, isHookEvent } from "./hook/hook.ts";
 
 function readStdin(): string {
@@ -47,7 +46,8 @@ async function main([command, ...words]: string[]): Promise<void> {
       try {
         const all = await checkAll(root);
         console.log(json ? JSON.stringify(results(all), null, 2) : [summary(all), ...reports(all)].join("\n\n"));
-        if (all.outcomes.some(failed)) process.exitCode = 1;
+        // A gate out of time judged nothing: a CI never passes on it.
+        if (!all.outcomes.every(({ ok }) => ok)) process.exitCode = 1;
       } catch (error) {
         console.error(`Could not run: ${messageOf(error)}`);
         process.exitCode = 2;

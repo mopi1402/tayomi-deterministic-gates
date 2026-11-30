@@ -46,6 +46,47 @@ describe("parseGates", () => {
     assert.throws(() => parseGates(file(lint), "{"), /^Error: \.gates\.local\.json is not valid JSON/);
   });
 
+  test("keeps the file that marks a project, for a gate that runs in each", () => {
+    const vet = { ...lint, name: "vet", each: "go.mod" };
+    assert.deepEqual(parseGates(file(vet)), [{ ...vet, timeoutSeconds: 45 }]);
+  });
+
+  test("refuses a marker that is not the name of a file", () => {
+    for (const wrong of ["", "api/go.mod", "api\\go.mod", ".", "..", 1, ["go.mod"]])
+      assert.throws(
+        () => parseGates(file({ ...lint, each: wrong })),
+        /each is the name of the file that marks a project, such as go\.mod: a name, not a path/,
+        JSON.stringify(wrong),
+      );
+  });
+
+  test("refuses a gate that runs in each project and compares, keeps a watch or runs a script of the engine", () => {
+    const each = { ...lint, each: "go.mod" };
+    const watch = { run: ["eslint", "--watch"], cycleStart: "^start", cycleEnd: "^end", failed: "^FAIL", sync: "a.ts" };
+    assert.throws(
+      () => parseGates(file({ ...each, compare: "turn-start" })),
+      /a compared gate reports on the whole repo as the turn starts, before its projects are known: it takes no each/,
+    );
+    assert.throws(
+      () => parseGates(file({ ...each, watch })),
+      /a watch is kept for the whole repo, not for each project: it takes no each/,
+    );
+    assert.throws(
+      () => parseGates(file({ ...each, run: ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"] })),
+      /a script of the engine reads the repo from its root: it takes no each/,
+    );
+  });
+
+  test("names a gate it refuses for its marker, and still reads the others", () => {
+    const read = readGates(file({ ...lint, name: "vet", each: "go.mod", compare: "turn-start" }, lint));
+    assert.deepEqual(
+      read.gates.map(({ name }) => name),
+      ["lint"],
+    );
+    assert.match(read.refused[0]?.why ?? "", /it takes no each$/);
+    assert.equal(read.refused[0]?.name, "vet");
+  });
+
   test("refuses a warning, which sends nobody back to fix it", () => {
     assert.throws(() => parseGates(file({ ...lint, severity: "warn" })), /a warning sends nobody back/);
   });

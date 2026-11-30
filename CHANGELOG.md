@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- `each` on a gate names the file that marks a project, such as `go.mod`: the gate runs in each project the turn touched
+
+### Changed
+
+- The `build`, `vet`, `test` and `lint` gates of the Go catalog run in each module, so in a repo of several
+- `check` exits with 1 when a gate is out of time, and its JSON says `ok: false`
+
 ## 0.10.1
 
 ### Fixed

@@ -12,7 +12,8 @@ import {
 } from "./config.ts";
 import { headOf, movedSince, observed, thereOf } from "./head.ts";
 import { cachedReports, cacheReports } from "./report-cache.ts";
-import { check, filesOf, givenFiles, missingTool, namesFiles, type Outcome, wholeProject } from "./run.ts";
+import { type Project, projectsOf } from "./projects.ts";
+import { check, checkEach, filesOf, givenFiles, missingTool, namesFiles, type Outcome, wholeProject } from "./run.ts";
 import { changedSince, emptyCommit, hasCommit, lastCommit, sharedDir, snapshot, workingTree } from "./snapshot.ts";
 import { readThere, readTurn, type TurnState, writeThere, writeTurn } from "./turn-state.ts";
 import { judgeWatch, keepWatch, startWatch, TURN_START_MS, watchReport } from "./watch.ts";
@@ -132,7 +133,8 @@ export async function startTurn(session: string, root: string): Promise<string[]
  * Runs, in parallel, each gate that looks at a changed file. A deleted file counts as changed, since a gate that
  * reads the whole project may break on it, but is never named: a gate given {files} looks at the files left, and
  * is skipped when none is. At the end of a turn of a session, a gate that keeps a watch is judged on it instead of
- * running. Elsewhere, the reports of the turn start are of code HEAD has left since.
+ * running. Elsewhere, the reports of the turn start are of code HEAD has left since. A gate that runs in each
+ * project looks at the files that have one, and is skipped when none has.
  */
 function runGates(
   root: string,
@@ -146,6 +148,12 @@ function runGates(
   return Promise.all(
     gates.map(async (gate) => {
       const matching = filesOf(gate, changed);
+      if (gate.each !== undefined) {
+        const projects = projectsIn(root, gate, gate.each, matching);
+        if (!projects.length) return { gate };
+        // At the stop, someone waits: the time of the gate is for all its projects together.
+        return { gate, outcome: await checkEach(root, gate, projects, turn, session !== undefined) };
+      }
       const files = givenFiles(gate) ? matching.filter((file) => existsSync(join(root, file))) : matching;
       if (!files.length) return { gate };
       if (session !== undefined && keepsWatch(gate))
@@ -153,6 +161,15 @@ function runGates(
       return { gate, outcome: await check(root, gate, files, turn, baselines(gate), elsewhere) };
     }),
   );
+}
+
+// The projects a gate runs in: a gate given {files} looks at the files left, and leaves out a project with none.
+function projectsIn(root: string, gate: Gate, marker: string, matching: string[]): Project[] {
+  const projects = projectsOf(root, marker, matching);
+  if (!givenFiles(gate)) return projects;
+  return projects
+    .map(({ dir, files }) => ({ dir, files: files.filter((file) => existsSync(join(root, dir, file))) }))
+    .filter(({ files }) => files.length);
 }
 
 function checkedTurn(
