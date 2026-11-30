@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- `{dirs}` in the arguments of a gate expands to the folders of the changed files, to aim a gate at part of a large project
+
 ## 0.11.0
 
 ### Added

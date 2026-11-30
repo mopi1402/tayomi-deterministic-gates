@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { projectsOf } from "./projects.ts";
+import { dirsOf, projectsOf } from "./projects.ts";
 
 let root = "";
 
@@ -74,5 +74,26 @@ describe("the projects of the changed files", () => {
   test("never look for the marker above the root", () => {
     files("go.mod", "repo/main.go");
     assert.deepEqual(projectsOf(join(root, "repo"), "go.mod", ["main.go"]), []);
+  });
+});
+
+describe("the folders of the changed files", () => {
+  test("are named once each and sorted, with ./ in front and a dot for the folder itself", () => {
+    files("main.go", "pkg/sum.go", "pkg/sub.go", "pkg/deep/x.go", "cmd/run.go");
+    assert.deepEqual(dirsOf(root, ["pkg/sum.go", "main.go", "pkg/deep/x.go", "cmd/run.go", "pkg/sub.go"]), [
+      ".",
+      "./cmd",
+      "./pkg",
+      "./pkg/deep",
+    ]);
+  });
+
+  test("keep the folder of a deleted file, and leave out a folder that is gone", () => {
+    files("pkg/sum.go");
+    assert.deepEqual(dirsOf(root, ["pkg/deleted.go", "gone/x.go"]), ["./pkg"]);
+  });
+
+  test("are none for no file", () => {
+    assert.deepEqual(dirsOf(root, []), []);
   });
 });

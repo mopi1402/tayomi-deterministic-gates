@@ -54,7 +54,7 @@ The first word of `run` is looked up in this order, so a gate can run Node, Pyth
 
 Node is the one the repo pins as a package, in `node_modules/.bin`, as npx finds it, or else the one running the engine. A tool runs with `node_modules/.bin` first on its `PATH`, so the programs it starts find the same. A tool the repo pins beats one on the `PATH`, so write the pinned form when there is one, such as `["uv", "run", "ruff", ...]`. A gate whose program is not installed never runs, and the other gates still do. As a prompt arrives, the agent is asked to install the tool and you are told which gates are off. It is asked once, and again only when the list of missing tools changes or the session starts again.
 
-In the arguments, `{files}` expands to the changed files the gate looks at, and `{turn}` to the commit that holds the tree as the turn started.
+In the arguments, `{files}` expands to the changed files the gate looks at, `{dirs}` to the folders of those files, and `{turn}` to the commit that holds the tree as the turn started. See [a gate aimed at the folders of the turn](#a-gate-aimed-at-the-folders-of-the-turn).
 
 A gate whose entry is wrong, such as with an unknown field, is left out and named in the summary, and the other gates still run.
 
@@ -80,6 +80,26 @@ As many projects run at once as the machine has cores. When the agent stops, the
 
 `each` is for a tool found on the `PATH` or at the root of the repo, such as Go or Python ones. A tool installed in the `node_modules` of a package, as pnpm installs them, is not found: programs are looked up from the root. A gate with `each` takes neither `compare` nor `watch`, and its command is never a script of the engine under `{engine}/`: such an entry is left out and named in the summary.
 
+## A gate aimed at the folders of the turn
+
+A project can be too large for the stop: a Go module of 300 packages runs the tests of all of them for a change in one. `{dirs}` aims the gate at the folders the turn touched, where a tool such as `go` takes packages and not files:
+
+```json
+{
+  "name": "test",
+  "severity": "error",
+  "files": "\\.go$",
+  "each": "go.mod",
+  "run": ["go", "test", "{dirs}"]
+}
+```
+
+A turn that changes two files of `internal/app` runs `go test ./internal/app` from the folder of the module. Each folder is given once, with `./` in front, relative to the project under `each` and to the root of the repo otherwise, and the folder the command runs in is `.`. A folder inside another is given next to it. A deleted file still counts for its folder, as what is left there may break on it, and a folder that is gone is left out. A gate with no folder left does not run. Under `check`, `{dirs}` is every folder that holds a file the gate looks at.
+
+`{dirs}` does not follow imports: a package that imports the one the turn changed is not judged again when the agent stops. Keep it for a project too large to read whole in the time of a stop, and let `check` in CI, or a gate that reads `./...`, catch the rest.
+
+`{dirs}` is an argument of its own, as `{files}` is, and a gate may take both. A compared gate takes neither, and a watch takes none of the three: such an entry is left out and named in the summary.
+
 ## A gate that keeps a watch
 
 Some tools cost too much to start at every stop, such as `ng test`, which builds the whole application before a single test runs. Their watch mode keeps the build warm and reruns only what a change touches. A gate can keep that watch:
@@ -100,14 +120,14 @@ Some tools cost too much to start at every stop, such as `ng test`, which builds
 }
 ```
 
-| Field        | Meaning                                                                                                          |
-| ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `run`        | The watch command, found as a gate's `run` is. It outlives the turn, so it takes neither `{files}` nor `{turn}`. |
-| `cycleStart` | A regular expression on a line of output that opens a cycle: the watch reacting to a change.                     |
-| `cycleEnd`   | A regular expression on a line that closes the cycle.                                                            |
-| `failed`     | A regular expression on a line that makes the cycle fail. A compared gate takes none.                            |
-| `sync`       | A file of the repo the watch opens a cycle for each time its date changes, such as a source file it reads.       |
-| `frozen`     | Optional. A regular expression on the files the watch lists only as it starts, such as the specs of `ng test`.   |
+| Field        | Meaning                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `run`        | The watch command, found as a gate's `run` is. It outlives the turn, so it takes none of `{files}`, `{dirs}` and `{turn}`. |
+| `cycleStart` | A regular expression on a line of output that opens a cycle: the watch reacting to a change.                               |
+| `cycleEnd`   | A regular expression on a line that closes the cycle.                                                                      |
+| `failed`     | A regular expression on a line that makes the cycle fail. A compared gate takes none.                                      |
+| `sync`       | A file of the repo the watch opens a cycle for each time its date changes, such as a source file it reads.                 |
+| `frozen`     | Optional. A regular expression on the files the watch lists only as it starts, such as the specs of `ng test`.             |
 
 As a session starts or a prompt arrives, the engine starts the watch in the background when it does not run yet, one per repo and gate, shared by every session of the repo. It stops once the last session that used it ends, or after 30 minutes without a prompt nor a stop on its repo. A watch that stopped on its own fails the gate with the last lines it printed, and the next prompt starts it again. One that was never started, or that stopped for idleness during a long turn, starts at the stop, which waits for it. The start of the watch opens the first cycle, and a cycle holds every line printed until the next one opens, the lines after its closing line included, such as the errors a failed build prints after saying it failed.
 

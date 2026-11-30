@@ -7,6 +7,8 @@ export interface Project {
   dir: string;
   /** Relative to the folder of the project. */
   files: string[];
+  /** The folders of those files, for a gate given {dirs}. */
+  dirs?: string[];
 }
 
 const ROOT = ".";
@@ -35,4 +37,18 @@ export function projectsOf(root: string, marker: string, files: string[]): Proje
   return [...projects]
     .map(([dir, inProject]) => ({ dir, files: inProject }))
     .sort((a, b) => (a.dir < b.dir ? -1 : a.dir > b.dir ? 1 : 0));
+}
+
+/**
+ * The folders of the files, each once and sorted, as a tool that runs in `base` is to be given them: with ./ in
+ * front, which a tool such as go needs to read a folder and not an import path, and a dot for `base` itself. A
+ * deleted file counts for its folder, since what is left there may break on it, but a folder that is gone is left
+ * out. A folder inside another stands next to it: what joins the two is for the tool to know.
+ */
+export function dirsOf(base: string, files: string[]): string[] {
+  const dirs = new Set(files.map((file) => file.split("/").slice(0, -1).join("/")));
+  return [...dirs]
+    .filter((dir) => existsSync(join(base, dir)))
+    .sort()
+    .map((dir) => (dir ? `./${dir}` : ROOT));
 }

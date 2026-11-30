@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { ENGINE_PREFIX, FILES, type Gate, isCompared, TURN } from "./config.ts";
+import { DIRS, ENGINE_PREFIX, FILES, type Gate, isCompared, TURN } from "./config.ts";
 import { isRecord, messageOf, readJsonFile } from "./json.ts";
 import type { Project } from "./projects.ts";
 
@@ -156,13 +156,22 @@ export function missingTool(root: string, gate: Gate): string | undefined {
   return missingProgram(root, gate.run[0] ?? "") ?? (gate.watch && missingProgram(root, gate.watch.run[0] ?? ""));
 }
 
-export function argumentsOf(gate: Gate, files: string[], turn: string): string[] {
-  return gate.run.slice(1).flatMap((argument) => (argument === FILES ? files : [argument.replaceAll(TURN, turn)]));
+export function argumentsOf(gate: Gate, files: string[], turn: string, dirs: string[] = []): string[] {
+  return gate.run.slice(1).flatMap((argument) => {
+    if (argument === FILES) return files;
+    if (argument === DIRS) return dirs;
+    return [argument.replaceAll(TURN, turn)];
+  });
 }
 
 /** Whether the gate is given the changed files, where another reads the whole project. */
 export function givenFiles(gate: Gate): boolean {
   return gate.run.includes(FILES);
+}
+
+/** Whether the gate is given the folders of the changed files. */
+export function givenDirs(gate: Gate): boolean {
+  return gate.run.includes(DIRS);
 }
 
 export function filesOf(gate: Gate, changed: string[]): string[] {
@@ -327,15 +336,23 @@ export async function check(
   turn: string,
   baseline: string | undefined,
   elsewhere = false,
+  dirs: string[] = [],
 ): Promise<Outcome> {
-  const outcome = await ranIn(root, gate, files, turn);
+  const outcome = await ranIn(root, gate, files, turn, dirs);
   if (!outcome.ok || !isCompared(gate)) return outcome;
   return { ...outcome, ...addedLines(gate, outcome.output, baseline, files, elsewhere) };
 }
 
 /** What the command of a gate says of the files given, run once in a folder: by its exit code alone. */
-async function ranIn(root: string, gate: Gate, files: string[], turn: string, cwd = root): Promise<Outcome> {
-  const executed = await execute(root, gate, argumentsOf(gate, files, turn), cwd);
+async function ranIn(
+  root: string,
+  gate: Gate,
+  files: string[],
+  turn: string,
+  dirs: string[] = [],
+  cwd = root,
+): Promise<Outcome> {
+  const executed = await execute(root, gate, argumentsOf(gate, files, turn, dirs), cwd);
   const { ok, output, ms, timedOut, cannotStart, exitCode = 0 } = executed;
   const ran = { name: gate.name, ms, report: ok ? output : undefined };
   if (timedOut) return { ...ran, ok, output, timedOut };
@@ -387,10 +404,10 @@ export async function checkEach(
   sharedTime = false,
 ): Promise<Outcome> {
   const started = performance.now();
-  const ran = await pooled(projects, availableParallelism(), async ({ dir, files }) => {
+  const ran = await pooled(projects, availableParallelism(), async ({ dir, files, dirs }) => {
     const left = sharedTime ? gate.timeoutSeconds - (performance.now() - started) / 1000 : gate.timeoutSeconds;
     if (left <= 0) return { dir, name: gate.name, ok: false, ms: 0, output: "", report: undefined, timedOut: true };
-    return { dir, ...(await ranIn(root, { ...gate, timeoutSeconds: left }, files, turn, join(root, dir))) };
+    return { dir, ...(await ranIn(root, { ...gate, timeoutSeconds: left }, files, turn, dirs, join(root, dir))) };
   });
   const merged = { name: gate.name, ms: performance.now() - started, report: undefined };
   const named = (outcomes: { dir: string }[]) => outcomes.map(({ dir }) => dir).filter((dir) => dir !== ROOT);

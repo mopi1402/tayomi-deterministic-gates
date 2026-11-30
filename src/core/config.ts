@@ -33,6 +33,7 @@ const WATCH_FIELDS = new Set(["run", "cycleStart", "cycleEnd", "failed", "sync",
 
 /** In the arguments of a gate: the changed files it looks at, and the commit of the turn start. */
 export const FILES = "{files}";
+export const DIRS = "{dirs}";
 export const TURN = "{turn}";
 /** Before the first word of a command: a script of this engine, where another word names one of the repo. */
 export const ENGINE_PREFIX = "{engine}/";
@@ -249,8 +250,8 @@ function toWatch(watch: unknown, compared: boolean): Watch {
   if (unknown !== undefined) refuse(`unknown field watch.${unknown}`);
   const { run, cycleStart, cycleEnd, failed, sync, frozen } = watch;
   if (!isStringArray(run) || !run.length) refuse("watch.run is a non-empty list of strings");
-  if (run.some((argument) => argument.includes(FILES) || argument.includes(TURN)))
-    refuse(`a watch outlives the turn: its run takes neither ${FILES} nor ${TURN}`);
+  if (run.some((argument) => [FILES, DIRS, TURN].some((token) => argument.includes(token))))
+    refuse(`a watch outlives the turn: its run takes none of ${FILES}, ${DIRS} and ${TURN}`);
   const pattern = (field: string, value: unknown): string =>
     isPattern(value) ? value : refuse(`watch.${field} is a regular expression on a line of its output`);
   if (compared && failed !== undefined) refuse("a compared watch fails on the lines its cycle added: no watch.failed");
@@ -293,8 +294,9 @@ function toGate(entry: Entry, maxTimeoutSeconds: number, reportChars: number | u
   if (!isPattern(files)) refuse("files is a regular expression on the repo-relative paths");
   if (!isStringArray(run) || !run.length) refuse("run is a non-empty list of strings");
   if (compare !== undefined && compare !== "turn-start") refuse('compare is "turn-start"');
-  if (compare !== undefined && run.includes(FILES))
-    refuse(`a compared gate reads the whole project: it takes no ${FILES}`);
+  const narrowed = [FILES, DIRS].find((token) => run.includes(token));
+  if (compare !== undefined && narrowed !== undefined)
+    refuse(`a compared gate reads the whole project: it takes no ${narrowed}`);
   if (ignoreLines !== undefined && !isPattern(ignoreLines)) refuse("ignoreLines is a regular expression");
   if (lineKey !== undefined && !isPattern(lineKey)) refuse("lineKey is a regular expression");
   if (lineKey !== undefined && compare === undefined)

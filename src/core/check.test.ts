@@ -17,6 +17,14 @@ let session = "";
 
 const gates = (...list: object[]) => writeGates(repo, ...list);
 
+/** Writes files of the repo, each with a content of its own, with the folders above them. */
+function write(...paths: string[]): void {
+  for (const path of paths) {
+    mkdirSync(dirname(join(repo, path)), { recursive: true });
+    writeFileSync(join(repo, path), String(Math.random()));
+  }
+}
+
 function cachedNow(): string | undefined {
   const [gate] = gatesOf(readGatesFiles(repo)).gates;
   return gate && cachedReports(repo, snapshot(repo).tree)(gate);
@@ -287,12 +295,6 @@ describe("a gate that runs in each project", () => {
     files: "\\.ts$",
     each: "project.json",
     run: ["tools/tool.mjs", "{files}"],
-  };
-  const write = (...paths: string[]) => {
-    for (const path of paths) {
-      mkdirSync(dirname(join(repo, path)), { recursive: true });
-      writeFileSync(join(repo, path), String(Math.random()));
-    }
   };
   const each = async (check: () => ReturnType<typeof checkTurn>) => {
     const turn = await check();
@@ -925,5 +927,107 @@ describe("a turn that moves HEAD to code it did not write", () => {
       writeFileSync(join(repo, "a.ts"), "a, edited");
       assert.equal((await judged()).outcomes[0]?.ok, true);
     });
+  });
+});
+
+describe("a gate given the folders the turn touched", () => {
+  // Says the folder it runs in and the arguments it is given.
+  const tool = [
+    'import { basename } from "node:path";',
+    'console.log(`${basename(process.cwd())}: ${process.argv.slice(2).join(" ")}`);',
+  ].join("\n");
+  const gate = { name: "dirs", severity: "error", files: "\\.ts$", run: ["tools/tool.mjs", "--in", "{dirs}"] };
+  const inEach = { ...gate, each: "project.json" };
+  const said = async (check: () => ReturnType<typeof checkTurn>) => {
+    const turn = await check();
+    return turn.outcomes.find(({ name }) => name === "dirs")?.output.replace(/^[^:]*: /gm, "");
+  };
+
+  beforeEach(() => {
+    mkdirSync(join(repo, "tools"));
+    writeFileSync(join(repo, "tools/tool.mjs"), tool);
+    write("api/project.json", "api/a.ts", "api/src/b.ts", "api/src/c.ts", "api/src/deep/d.ts", "api/notes.md");
+    write("jobs/project.json", "jobs/lib/e.ts", "top.ts");
+    gates(gate);
+  });
+
+  test("is given each folder once, sorted, from the root of the repo", async () => {
+    await startTurn(session, repo);
+    write("jobs/lib/e.ts", "api/src/c.ts", "api/src/b.ts", "api/a.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in ./api ./api/src ./jobs/lib");
+  });
+
+  test("is given a dot for the folder it runs in, and a folder inside another next to it", async () => {
+    await startTurn(session, repo);
+    write("top.ts", "api/src/b.ts", "api/src/deep/d.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in . ./api/src ./api/src/deep");
+  });
+
+  test("is given only the folders of the files it looks at", async () => {
+    await startTurn(session, repo);
+    write("api/notes.md", "jobs/lib/e.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in ./jobs/lib");
+  });
+
+  test("is given, in each project, the folders relative to that project", async () => {
+    gates(inEach);
+    await startTurn(session, repo);
+    write("api/a.ts", "api/src/b.ts", "jobs/lib/e.ts", "top.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in . ./src\n--in ./lib");
+  });
+
+  test("is given the folder a file was deleted from, as long as the folder is there", async () => {
+    await startTurn(session, repo);
+    rmSync(join(repo, "api/src/b.ts"));
+    assert.equal(await said(() => checkTurn(session, repo)), "--in ./api/src");
+  });
+
+  test("is not given a folder that is gone", async () => {
+    await startTurn(session, repo);
+    rmSync(join(repo, "jobs/lib"), { recursive: true });
+    write("api/a.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in ./api");
+  });
+
+  test("does not run when no folder is left", async () => {
+    await startTurn(session, repo);
+    rmSync(join(repo, "jobs/lib"), { recursive: true });
+    const turn = await checkTurn(session, repo);
+    assert.deepEqual(turn.outcomes, []);
+    assert.deepEqual(turn.skipped, ["dirs"]);
+  });
+
+  test("leaves out a project with no folder left, and does not run when no project is", async () => {
+    gates(inEach);
+    await startTurn(session, repo);
+    rmSync(join(repo, "jobs/lib"), { recursive: true });
+    assert.deepEqual((await checkTurn(session, repo)).skipped, ["dirs"]);
+    write("api/a.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "--in .");
+  });
+
+  test("is given the files and the folders when it asks for both", async () => {
+    gates({ ...gate, run: ["tools/tool.mjs", "{files}", "--in", "{dirs}"] });
+    await startTurn(session, repo);
+    write("api/a.ts", "api/src/b.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "api/a.ts api/src/b.ts --in ./api ./api/src");
+  });
+
+  test("does not run with no file left for {files}, whatever folders are left", async () => {
+    gates({ ...gate, run: ["tools/tool.mjs", "{files}", "--in", "{dirs}"] });
+    await startTurn(session, repo);
+    rmSync(join(repo, "api/src/b.ts"));
+    assert.deepEqual((await checkTurn(session, repo)).skipped, ["dirs"]);
+  });
+
+  test("is given every folder that holds a file it looks at, by the whole check", async () => {
+    assert.equal(await said(() => checkAll(repo)), "--in . ./api ./api/src ./api/src/deep ./jobs/lib");
+  });
+
+  test("keeps the token as it is inside a longer argument", async () => {
+    gates({ ...gate, run: ["tools/tool.mjs", "{dirs}/..."] });
+    await startTurn(session, repo);
+    write("api/a.ts");
+    assert.equal(await said(() => checkTurn(session, repo)), "{dirs}/...");
   });
 });

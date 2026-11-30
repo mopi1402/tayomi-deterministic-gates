@@ -500,6 +500,32 @@ describe("a repo of several Go modules, with none at its root", { concurrency: S
     assert.match(reason ?? "", /^## lint\nin cli, paths relative to it:\n[^#]*unused\.go/m);
   });
 
+  // A gate aimed at the folders the turn touched: go vet reads one package of the module, and not the others.
+  const vetDirs = entries.flatMap((entry) =>
+    entry.gate.name === "vet" ? [{ ...entry, definition: { ...entry.definition, run: ["go", "vet", "{dirs}"] } }] : [],
+  );
+  const TWICE = "package text\n\n// Twice repeats a text, once.\nfunc Twice(s string) string {\n\treturn s + s\n}\n";
+
+  test("vets the folder the turn touched alone, given {dirs}", async () => {
+    const { decision, systemMessage } = await turn("go-modules", vetDirs, {
+      edits: { "api/internal/text/twice.go": TWICE },
+    });
+    assert.equal(decision, undefined, systemMessage);
+    assert.match(systemMessage, /1\/1 gates green/);
+  });
+
+  test("is red on a fault in the folder the turn touched, given {dirs}, and names the module", async () => {
+    const { decision, reason, systemMessage } = await turn("go-modules", vetDirs, {
+      edits: {
+        "api/internal/text/twice.go":
+          'package text\n\nimport "fmt"\n\n// Twice repeats a text.\nfunc Twice(s string) string {\n\treturn fmt.Sprintf("%d", s)\n}\n',
+      },
+    });
+    assert.equal(decision, "block", systemMessage);
+    assert.match(systemMessage, /^✗ vet \[api\] /m);
+    assert.match(reason ?? "", /^## vet\nin api, paths relative to it:\n[^]*internal\/text\/twice\.go:7:\d+: /m);
+  });
+
   test("runs none of them for a change outside any module", async () => {
     const { decision, systemMessage } = await turn("go-modules", entries, {
       edits: { "docs/snippet.go": "package docs\n" },

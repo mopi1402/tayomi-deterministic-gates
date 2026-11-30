@@ -1,6 +1,6 @@
 {
   "title": "Go",
-  "description": "Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
+  "description": "Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. In a module too large to read whole when the agent stops, write {dirs} in place of ./... to aim a gate at the folders the turn touched. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
   "gates": [
     {
       "description": "Builds every package of each module the turn touched.",

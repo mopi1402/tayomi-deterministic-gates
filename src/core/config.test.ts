@@ -77,14 +77,38 @@ describe("parseGates", () => {
     );
   });
 
-  test("names a gate it refuses for its marker, and still reads the others", () => {
-    const read = readGates(file({ ...lint, name: "vet", each: "go.mod", compare: "turn-start" }, lint));
+  test("refuses a compared gate, and a watch, given the folders of the turn", () => {
+    const watch = { run: ["eslint", "{dirs}"], cycleStart: "^start", cycleEnd: "^end", failed: "^FAIL", sync: "a.ts" };
+    assert.throws(
+      () => parseGates(file({ ...lint, run: ["knip", "{dirs}"], compare: "turn-start" })),
+      /a compared gate reads the whole project: it takes no \{dirs\}/,
+    );
+    assert.throws(
+      () => parseGates(file({ ...lint, watch })),
+      /a watch outlives the turn: its run takes none of \{files\}, \{dirs\} and \{turn\}/,
+    );
+  });
+
+  // What is said of a wrong gate read next to a right one, which must still be read.
+  const refusedNextToLint = (gate: object) => {
+    const read = readGates(file(gate, lint));
     assert.deepEqual(
       read.gates.map(({ name }) => name),
       ["lint"],
     );
-    assert.match(read.refused[0]?.why ?? "", /it takes no each$/);
-    assert.equal(read.refused[0]?.name, "vet");
+    return read.refused[0];
+  };
+
+  test("names a gate it refuses for its marker, and still reads the others", () => {
+    const refused = refusedNextToLint({ ...lint, name: "vet", each: "go.mod", compare: "turn-start" });
+    assert.match(refused?.why ?? "", /it takes no each$/);
+    assert.equal(refused?.name, "vet");
+  });
+
+  test("names a gate it refuses for the folders it asks for, and still reads the others", () => {
+    const refused = refusedNextToLint({ ...lint, name: "dead", run: ["knip", "{dirs}"], compare: "turn-start" });
+    assert.match(refused?.why ?? "", /it takes no \{dirs\}$/);
+    assert.equal(refused?.name, "dead");
   });
 
   test("refuses a warning, which sends nobody back to fix it", () => {
