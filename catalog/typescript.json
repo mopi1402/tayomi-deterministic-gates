@@ -1,6 +1,6 @@
 {
   "title": "TypeScript",
-  "description": "Gates for a TypeScript or JavaScript repo. Each tool comes from the repo's node_modules, so its version is the one the lockfile pins.",
+  "description": "Gates for a TypeScript or JavaScript repo. Each tool comes from the repo's node_modules, so its version is the one the lockfile pins. In a repo of several packages, each with its own node_modules, add \"each\": \"package.json\" to a gate that names its tool, such as lint or format: it runs from the folder of each package the turn touched, with the tool of that package. A gate that runs a script of the engine takes no each: for typecheck, write [\"tsc\", \"--noEmit\", \"--pretty\", \"false\"] in its place. Name the tool itself, never npm exec nor npx without --no: they download and run a package of the registry when the tool is missing.",
   "gates": [
     {
       "description": "Lints the changed files with ESLint, warnings included: a warning nobody is sent back for is never fixed.",

@@ -170,7 +170,7 @@ summary { cursor: pointer; color: var(--muted); }
 </section>
 <section id="go">
 <h2>Go</h2>
-<p>Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. In a module too large to read whole when the agent stops, write {dirs} in place of ./... to aim a gate at the folders the turn touched. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.</p>
+<p>Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. In a module too large to read whole when the agent stops, write {dirs} in place of ./... to aim a gate at the folders the turn touched. The vet and test gates read the test files, so the code go generate produces, such as a mock, must exist before they run: without it they fail with &quot;no required module provides package&quot;. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.</p>
 <article id="go/build">
 <h3><code>go/build</code></h3>
 <p>Builds every package of each module the turn touched.</p>
@@ -253,7 +253,7 @@ summary { cursor: pointer; color: var(--muted); }
 </article>
 <article id="go/lint">
 <h3><code>go/lint</code></h3>
-<p>Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).</p>
+<p>Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev). Its exit codes 3 to 7 mean it could not lint, as with a configuration it cannot load or a golangci-lint built with an older Go than the module asks for: the gate is then told as broken.</p>
 <dl>
 <dt>Runs</dt><dd><code>golangci-lint run --new-from-rev {turn}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.go$</code></dd>
@@ -269,6 +269,13 @@ summary { cursor: pointer; color: var(--muted); }
     &quot;run&quot;,
     &quot;--new-from-rev&quot;,
     &quot;{turn}&quot;
+  ],
+  &quot;brokenExitCodes&quot;: [
+    3,
+    4,
+    5,
+    6,
+    7
   ]
 }</code></pre></details>
 </article>
@@ -356,7 +363,7 @@ summary { cursor: pointer; color: var(--muted); }
 </section>
 <section id="typescript">
 <h2>TypeScript</h2>
-<p>Gates for a TypeScript or JavaScript repo. Each tool comes from the repo's node_modules, so its version is the one the lockfile pins.</p>
+<p>Gates for a TypeScript or JavaScript repo. Each tool comes from the repo's node_modules, so its version is the one the lockfile pins. In a repo of several packages, each with its own node_modules, add &quot;each&quot;: &quot;package.json&quot; to a gate that names its tool, such as lint or format: it runs from the folder of each package the turn touched, with the tool of that package. A gate that runs a script of the engine takes no each: for typecheck, write [&quot;tsc&quot;, &quot;--noEmit&quot;, &quot;--pretty&quot;, &quot;false&quot;] in its place. Name the tool itself, never npm exec nor npx without --no: they download and run a package of the registry when the tool is missing.</p>
 <article id="typescript/lint">
 <h3><code>typescript/lint</code></h3>
 <p>Lints the changed files with ESLint, warnings included: a warning nobody is sent back for is never fixed.</p>

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { USAGE } from "./cli.ts";
-import { tempRepo, writeGates } from "./testing.ts";
+import { commitAll, tempRepo, writeGates } from "./testing.ts";
 
 const CLI = join(import.meta.dirname, "cli.ts");
 
@@ -108,6 +108,64 @@ describe("check", () => {
       gates.map(({ name, status }: { name: string; status: string }) => [name, status]),
       [["slow", "timed-out"]],
     );
+  });
+
+  test("judges only what changed since a commit, with --since", () => {
+    redAndGreen();
+    commitAll(repo, "a debt");
+    const { status, stdout } = cli(["check", "--since", "HEAD"]);
+    assert.equal(status, 0);
+    assert.match(stdout, /no file changed/);
+    writeFileSync(join(repo, "b.ts"), "1");
+    assert.equal(cli(["check", "--since", "HEAD"]).status, 1);
+  });
+
+  test("names a compared gate as not judged under --since, in the text and the JSON, and still exits with 0", () => {
+    writeFileSync(join(repo, "pass.mjs"), "");
+    writeGates(
+      repo,
+      { name: "green", severity: "error", files: "\\.ts$", run: ["pass.mjs"] },
+      { name: "dead", severity: "error", files: "\\.ts$", run: ["pass.mjs"], compare: "turn-start" },
+    );
+    commitAll(repo, "base");
+    writeFileSync(join(repo, "a.ts"), "1");
+    const text = cli(["check", "--since", "HEAD"]);
+    assert.equal(text.status, 0);
+    assert.match(text.stdout, /1\/1 gates green/);
+    assert.match(text.stdout, /dead not judged/);
+    for (const words of [
+      ["--since", "HEAD", "--format", "json"],
+      ["--format", "json", "--since", "HEAD"],
+    ]) {
+      const { status, stdout } = cli(["check", ...words]);
+      assert.equal(status, 0);
+      const { ok, gates } = JSON.parse(stdout);
+      assert.equal(ok, true);
+      assert.deepEqual(
+        gates.map(({ name, status }: { name: string; status: string }) => [name, status]),
+        [
+          ["green", "passed"],
+          ["dead", "not-judged"],
+        ],
+      );
+    }
+  });
+
+  test("says so for a commit git does not know, and exits with 2", () => {
+    redAndGreen();
+    const { status, stdout, stderr } = cli(["check", "--since", "no-such-branch"]);
+    assert.equal(status, 2);
+    assert.equal(stdout, "");
+    assert.match(stderr, /no-such-branch is not a commit of this repo/);
+  });
+
+  test("prints the usage for --since with no commit, or given twice", () => {
+    redAndGreen();
+    for (const words of [["--since"], ["--since", "HEAD", "--since", "HEAD"], ["HEAD"]]) {
+      const { status, stderr } = cli(["check", ...words]);
+      assert.equal(status, 2);
+      assert.equal(stderr.trim(), USAGE);
+    }
   });
 
   test("prints the usage for a format it does not know, and exits with 2", () => {

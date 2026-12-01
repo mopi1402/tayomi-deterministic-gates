@@ -43,19 +43,26 @@ const ENGINE = resolve(import.meta.dirname, "..", "..");
 const manifest = readJsonFile(join(ENGINE, "package.json"));
 /** The version of this engine: what its helpers print, so what a report holds, may change from one to the next. */
 export const ENGINE_VERSION = isRecord(manifest) ? String(manifest.version) : "";
+/** Where a tool is looked up: the folder its command runs in, a project under `each`, then the root of the repo. */
+function homes(root: string, dir: string): string[] {
+  return dir === root ? [root] : [dir, root];
+}
+
 /**
  * What a tool of a repo runs with: no colour, which some tools print anyway, and the commands of its node_modules
- * first on the PATH, as npx and the package managers run them, so that a tool finds the Node the repo pins.
+ * first on the PATH, as npx and the package managers run them, so that a tool finds the Node the repo pins. A tool
+ * that runs in a project has the commands of that project before the ones of the root.
  */
-export function toolEnv(root: string): NodeJS.ProcessEnv {
-  const path = [join(root, "node_modules", ".bin"), ...(process.env.PATH ? [process.env.PATH] : [])];
+export function toolEnv(root: string, dir = root): NodeJS.ProcessEnv {
+  const bins = homes(root, dir).map((home) => join(home, "node_modules", ".bin"));
+  const path = [...bins, ...(process.env.PATH ? [process.env.PATH] : [])];
   return { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", PATH: path.join(delimiter) };
 }
 
 /** The Node a script of the repo or of its packages runs on: the one the repo pins in its node_modules, as npx finds it, or the one of the engine. */
-function repoNode(root: string): string {
-  const pinned = join(root, "node_modules", ".bin", "node");
-  return executable(pinned) ? pinned : process.execPath;
+function repoNode(root: string, dir = root): string {
+  const pinned = homes(root, dir).map((home) => join(home, "node_modules", ".bin", "node"));
+  return pinned.find((node) => executable(node)) ?? process.execPath;
 }
 /** Set for a gate whose prompt the repo replaces: its command leaves out the line it would tell the agent itself. */
 const PROMPT_REPLACED = "GATES_PROMPT_REPLACED";
@@ -81,14 +88,14 @@ export interface Command {
 }
 
 // A script of the repo runs on the interpreter of its extension.
-const INTERPRETERS: [RegExp, (root: string) => string][] = [
+const INTERPRETERS: [RegExp, (root: string, dir: string) => string][] = [
   [/\.(ts|js|mjs)$/, repoNode],
   [/\.py$/, () => "python3"],
 ];
 
-/** The script of a package of the repo's node_modules, or nothing when the repo does not have the package. */
-export function packageScript(root: string, name: string): string | undefined {
-  const dir = resolve(root, "node_modules", name);
+/** The script of a package of the node_modules of a folder, or nothing when the folder does not have the package. */
+export function packageScript(home: string, name: string): string | undefined {
+  const dir = resolve(home, "node_modules", name);
   const manifest = readJsonFile(resolve(dir, "package.json"));
   if (manifest === undefined) return undefined;
   const bin = isRecord(manifest) ? manifest.bin : undefined;
@@ -101,13 +108,14 @@ export function packageScript(root: string, name: string): string | undefined {
 /**
  * Resolves the first word of a gate's command, in this order: a script of this engine under {engine}/, a script of the
  * repo by its extension, a package of the repo's node_modules, then a program: by its path in the repo, or by its name
- * on the PATH.
+ * on the PATH. For a command that runs in a project, a package and a program are looked up in the node_modules of the
+ * project first, then in the ones of the root.
  */
-export function commandOf(root: string, name: string): Command {
+export function commandOf(root: string, name: string, dir = root): Command {
   if (name.startsWith(ENGINE_PREFIX)) {
     return { file: process.execPath, args: [engineScript(name.slice(ENGINE_PREFIX.length))], missing: "" };
   }
-  const interpreter = INTERPRETERS.find(([extension]) => extension.test(name))?.[1](root);
+  const interpreter = INTERPRETERS.find(([extension]) => extension.test(name))?.[1](root, dir);
   if (interpreter !== undefined) {
     return {
       file: interpreter,
@@ -115,8 +123,10 @@ export function commandOf(root: string, name: string): Command {
       missing: `${interpreter} is not installed, and ${name} needs it.`,
     };
   }
-  const script = packageScript(root, name);
-  if (script !== undefined) return { file: repoNode(root), args: [script], missing: "" };
+  for (const home of homes(root, dir)) {
+    const script = packageScript(home, name);
+    if (script !== undefined) return { file: repoNode(root, dir), args: [script], missing: "" };
+  }
   if (name.includes("/")) return { file: resolve(root, name), args: [], missing: `${name} does not exist.` };
   return {
     file: name,
@@ -138,22 +148,30 @@ function executable(file: string, path = process.env.PATH ?? ""): boolean {
   });
 }
 
-function missingProgram(root: string, name: string): string | undefined {
+function missingProgram(root: string, name: string, dir = root): string | undefined {
   let command: Command;
   try {
-    command = commandOf(root, name);
+    command = commandOf(root, name, dir);
   } catch {
     return undefined;
   }
-  return command.missing && !executable(command.file, toolEnv(root).PATH) ? command.missing : undefined;
+  return command.missing && !executable(command.file, toolEnv(root, dir).PATH) ? command.missing : undefined;
 }
 
 /**
  * Why the program of a gate, or of its watch, cannot run on this machine, or nothing when they can: looked up as the
  * gate would start it, without starting it. A command the engine cannot resolve is left to the run, which reports it.
+ * A gate that runs in each project misses its program only when the root and every project do: the folders of the
+ * projects are asked for when the root does not have it, never before.
  */
-export function missingTool(root: string, gate: Gate): string | undefined {
-  return missingProgram(root, gate.run[0] ?? "") ?? (gate.watch && missingProgram(root, gate.watch.run[0] ?? ""));
+export function missingTool(root: string, gate: Gate, projects: () => string[] = () => []): string | undefined {
+  const [name = ""] = gate.run;
+  const why = missingProgram(root, name);
+  if (why !== undefined) {
+    const found = projects().some((dir) => missingProgram(root, name, join(root, dir)) === undefined);
+    return found ? undefined : why;
+  }
+  return gate.watch && missingProgram(root, gate.watch.run[0] ?? "");
 }
 
 export function argumentsOf(gate: Gate, files: string[], turn: string, dirs: string[] = []): string[] {
@@ -231,14 +249,14 @@ interface Executed {
   exitCode?: number;
 }
 
-/** Starts the command of a gate, found from the root of the repo, in the folder given: the root, or a project. */
+/** Starts the command of a gate in the folder given, the root or a project, found from that folder then the root. */
 async function execute(root: string, gate: Gate, args: string[], cwd = root): Promise<Executed> {
   const started = performance.now();
   const [name = ""] = gate.run;
   // A gate that cannot start fails alone: the other gates of the turn still report.
   let command: Command;
   try {
-    command = commandOf(root, name);
+    command = commandOf(root, name, cwd);
   } catch (error) {
     return {
       ok: false,
@@ -257,7 +275,7 @@ async function execute(root: string, gate: Gate, args: string[], cwd = root): Pr
         // In whole milliseconds, as Node wants them: what is left of a shared time is not.
         timeout: Math.ceil(gate.timeoutSeconds * 1000),
         maxBuffer: MAX_OUTPUT_MB * 1024 * 1024,
-        env: { ...toolEnv(root), ...(gate.prompt?.replace ? { [PROMPT_REPLACED]: "1" } : {}) },
+        env: { ...toolEnv(root, cwd), ...(gate.prompt?.replace ? { [PROMPT_REPLACED]: "1" } : {}) },
       },
       (error, stdout, stderr) => {
         resolve({

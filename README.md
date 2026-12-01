@@ -85,13 +85,14 @@ Each stop ends with a summary, such as:
 
 [docs/turn.md](docs/turn.md) draws the rest: where the start comes from, how a compared gate reads its report, what the engine keeps between turns, and what the lock covers.
 
-To check the whole repo, as before adopting the gates, in a pre-push hook or in CI:
+To check what a branch brings, in a pre-push hook or in CI, give `check` the commit the branch starts from, such as the base of a merge request:
 
 ```
-npx @tayomi/deterministic-gates check
+npx @tayomi/deterministic-gates check --since "$(git merge-base origin/main HEAD)"
+npx @tayomi/deterministic-gates check --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
 ```
 
-Every gate runs on every file that matches, and the command exits with 1 when a gate fails. With `--format json`, it prints each gate and its status for a tool to read: see [the whole check](docs/turn.md#the-whole-check).
+Every gate runs on the files that differ between that commit and the working tree, so a file not committed yet counts, an untracked one too, and the command exits with 1 when a gate fails. The commit must be in the clone: a CI that clones only the last commits, as GitLab does, needs `GIT_DEPTH: 0` on the job, or a `git fetch` of the base before, else the command exits with 2. Without `--since`, it checks the whole repo, as before adopting the gates. With `--format json`, it prints each gate and its status for a tool to read: see [the whole check](docs/turn.md#the-whole-check).
 
 ## Develop
 

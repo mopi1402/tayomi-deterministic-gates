@@ -1,0 +1,9 @@
+{
+  "name": "web-sample",
+  "private": true,
+  "description": "A package of a repo of several, with its own node_modules, the integration tests run a gate in. It never depends on the engine.",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}

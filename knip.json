@@ -19,6 +19,12 @@
     },
     "integration/angular": {
       "ignoreDependencies": ["@angular/cli"]
+    },
+    "integration/typescript-packages/api": {
+      "entry": ["src/*.ts"]
+    },
+    "integration/typescript-packages/web": {
+      "entry": ["src/*.ts"]
     }
   }
 }

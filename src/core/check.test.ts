@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { checkAll, checkTurn, startTurn } from "./check.ts";
 import { gatesOf, readGatesFiles } from "./config.ts";
@@ -138,6 +138,71 @@ describe("a check of the whole repo", () => {
       all.outcomes.map(({ name, ok, output }) => ({ name, ok, output })),
       [{ name: "dead", ok: false, output: "old problem" }],
     );
+  });
+});
+
+describe("a check of what changed since a commit", () => {
+  // Says the turn and the files it is given.
+  const says = 'console.log(process.argv.slice(2).join(" "))';
+  const gate = { name: "says", severity: "error", files: "\\.ts$", run: ["tools/says.mjs", "{turn}", "{files}"] };
+
+  beforeEach(() => {
+    mkdirSync(join(repo, "tools"));
+    writeFileSync(join(repo, "tools/says.mjs"), says);
+    write("old.ts", "gone.ts", "api/project.json", "api/a.ts", "jobs/project.json", "jobs/c.ts");
+    commitAll(repo, "base");
+  });
+
+  test("gives a gate that commit as the turn, and the files that differ from it, committed since or not", async () => {
+    gates(gate);
+    const base = git(repo, ["rev-parse", "HEAD"]);
+    write("committed.ts");
+    rmSync(join(repo, "gone.ts"));
+    commitAll(repo, "more");
+    write("written.ts");
+    const all = await checkAll(repo, "HEAD~1");
+    assert.deepEqual(all.changed, [".gates.json", "committed.ts", "gone.ts", "written.ts"]);
+    assert.equal(all.outcomes[0]?.output, `${base} committed.ts written.ts`);
+  });
+
+  test("runs a gate in each project that changed since, and in no other", async () => {
+    gates({ ...gate, each: "project.json", run: ["tools/says.mjs", "{files}"] });
+    commitAll(repo, "gates");
+    write("api/a.ts");
+    assert.equal((await checkAll(repo, "HEAD")).outcomes[0]?.output, "a.ts");
+  });
+
+  test("skips a gate that looks at no file changed since", async () => {
+    gates(gate);
+    commitAll(repo, "gates");
+    const all = await checkAll(repo, "HEAD");
+    assert.deepEqual([all.outcomes, all.skipped], [[], ["says"]]);
+  });
+
+  test("does not judge a compared gate, which has no report as of that commit, and names it", async () => {
+    writeFileSync(join(repo, "tools/old.mjs"), 'console.log("old problem"); process.exit(1)');
+    gates(gate, { name: "dead", severity: "error", files: "\\.ts$", run: ["tools/old.mjs"], compare: "turn-start" });
+    commitAll(repo, "gates");
+    write("written.ts");
+    const all = await checkAll(repo, "HEAD");
+    assert.deepEqual(
+      all.outcomes.map(({ name }) => name),
+      ["says"],
+    );
+    assert.deepEqual([all.skipped, all.notJudged], [[], ["dead"]]);
+    assert.match(all.note ?? "", /^dead not judged: a compared gate has no report as of the commit given to --since$/m);
+  });
+
+  test("skips a compared gate that looks at no file changed since, as any gate", async () => {
+    gates({ name: "dead", severity: "error", files: "\\.ts$", run: ["tools/says.mjs"], compare: "turn-start" });
+    commitAll(repo, "gates");
+    const all = await checkAll(repo, "HEAD");
+    assert.deepEqual([all.skipped, all.notJudged, all.note], [["dead"], undefined, undefined]);
+  });
+
+  test("refuses a commit git does not know", async () => {
+    await assert.rejects(checkAll(repo, "no-such-branch"), /no-such-branch is not a commit of this repo/);
+    await assert.rejects(checkAll(repo, "--all"), /--all is not a commit of this repo/);
   });
 });
 
@@ -494,6 +559,105 @@ describe("a gate whose tool this machine does not have", () => {
     await startTurn(session, repo);
     writeFileSync(join(repo, "a.md"), "1");
     assert.equal((await checkTurn(session, repo)).note, undefined);
+  });
+});
+
+describe("a gate that runs in each project, with a tool of node_modules", () => {
+  const gate = { name: "each", severity: "error", files: "\\.ts$", each: "project.json", run: ["say-where"] };
+
+  /** Installs the tool in the node_modules of a folder: it says the folder it comes from. */
+  function install(dir: string): void {
+    const bin = join(repo, dir, "node_modules", ".bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "say-where"), `#!/bin/sh\necho "from ${dir}"\n`);
+    chmodSync(join(bin, "say-where"), 0o755);
+  }
+
+  const each = async () => (await checkTurn(session, repo)).outcomes.find(({ name }) => name === "each");
+
+  beforeEach(() => {
+    writeFileSync(join(repo, ".gitignore"), "node_modules\n");
+    write("api/project.json", "api/a.ts", "jobs/project.json", "jobs/c.ts");
+    gates(gate);
+  });
+
+  test("finds it in the project alone", async () => {
+    install("api");
+    await startTurn(session, repo);
+    write("api/a.ts");
+    assert.deepEqual(await each().then((ran) => [ran?.ok, ran?.output]), [true, "from api"]);
+  });
+
+  test("finds it at the root of the repo alone", async () => {
+    install(".");
+    await startTurn(session, repo);
+    write("api/a.ts");
+    assert.deepEqual(await each().then((ran) => [ran?.ok, ran?.output]), [true, "from ."]);
+  });
+
+  test("takes the one of the project when the root has it too", async () => {
+    install(".");
+    install("api");
+    await startTurn(session, repo);
+    write("api/a.ts", "jobs/c.ts");
+    assert.equal((await each())?.output, "from api\nfrom .");
+  });
+
+  test("gives its tools the node_modules/.bin of the project, then the one of the root, first on the PATH", async () => {
+    write("tools/path.mjs");
+    const says = [
+      'import { basename, delimiter, dirname } from "node:path";',
+      "const [project, root] = process.env.PATH.split(delimiter);",
+      // The folder that holds each node_modules/.bin.
+      "console.log(...[project, root].map((bin) => basename(dirname(dirname(bin)))));",
+    ].join("\n");
+    writeFileSync(join(repo, "tools/path.mjs"), says);
+    gates({ ...gate, run: ["tools/path.mjs"] });
+    await startTurn(session, repo);
+    write("api/a.ts");
+    assert.equal((await each())?.output, `api ${basename(repo)}`);
+  });
+
+  test("runs the command of a package of the node_modules of the project", async () => {
+    const dir = join(repo, "api", "node_modules", "say-so");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ bin: "say.mjs" }));
+    writeFileSync(join(dir, "say.mjs"), 'console.log("the package of api")');
+    gates({ ...gate, run: ["say-so"] });
+    await startTurn(session, repo);
+    write("api/a.ts");
+    assert.equal((await each())?.output, "the package of api");
+  });
+
+  test("is off, and named as the turn starts, when neither a project nor the root has it", async () => {
+    assert.deepEqual(await startTurn(session, repo), [
+      "each: say-where is not installed: it is neither a package of node_modules nor a program on the PATH.",
+    ]);
+    write("api/a.ts");
+    const turn = await checkTurn(session, repo);
+    assert.deepEqual(turn.outcomes, []);
+    assert.match(turn.note ?? "", /^each not run: say-where is not installed/m);
+  });
+
+  test("is not named as the turn starts when a project has it, and the root does not", async () => {
+    install("jobs");
+    assert.deepEqual(await startTurn(session, repo), []);
+  });
+
+  test("runs in the project that has it, and is broken in the one that does not, named with why", async () => {
+    install("api");
+    await startTurn(session, repo);
+    write("api/a.ts", "jobs/c.ts");
+    const ran = await each();
+    assert.equal(ran?.ok, false);
+    assert.equal(ran?.broken, true);
+    assert.deepEqual(ran?.projects, ["jobs"]);
+    assert.deepEqual(ran?.blocks, [
+      {
+        dir: "jobs",
+        output: "say-where is not installed: it is neither a package of node_modules nor a program on the PATH.",
+      },
+    ]);
   });
 });
 

@@ -100,6 +100,15 @@ export function lastCommit(root: string): string {
   }
 }
 
+/** The commit a name stands for, such as a branch, a tag or a hash, or nothing when git knows no such commit. */
+export function commitNamed(root: string, name: string): string | undefined {
+  try {
+    return git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${name}^{commit}`]);
+  } catch {
+    return undefined;
+  }
+}
+
 // A rewrite of the history lets git prune the snapshots no branch points to.
 export function hasCommit(root: string, commit: string): boolean {
   try {
@@ -110,8 +119,8 @@ export function hasCommit(root: string, commit: string): boolean {
   }
 }
 
-/** A file as a commit holds it, or nothing when the commit does not have it. */
-export function fileAt(root: string, commit: string, file: string): string | undefined {
+// A file as a commit holds it, read alone: for the name the batch below cannot take.
+function fileAt(root: string, commit: string, file: string): string | undefined {
   try {
     // However long: past the default megabyte, git would read as a commit that does not have the file.
     return execFileSync("git", ["show", `${commit}:${file}`], {
@@ -123,6 +132,37 @@ export function fileAt(root: string, commit: string, file: string): string | und
   } catch {
     return undefined;
   }
+}
+
+const LINE_BREAK = 0x0a;
+
+/**
+ * Files as a commit holds them, in the order given, each nothing when the commit does not have it or holds a folder
+ * there. Read by one git, whatever their number: one git per file takes a minute on the files of a large repo. Git
+ * answers each name with a line, `<hash> blob <size>` then that many bytes and a line break, or one line that says
+ * the file is missing. It takes one name per line, so a name that holds a line break is read alone.
+ */
+export function filesAs(root: string, commit: string, files: string[]): (string | undefined)[] {
+  const batched = files.filter((file) => !file.includes("\n"));
+  const read = new Map<string, string | undefined>();
+  if (batched.length) {
+    const printed = execFileSync("git", ["cat-file", "--batch"], {
+      cwd: root,
+      input: batched.map((file) => `${commit}:${file}\n`).join(""),
+      stdio: "pipe",
+      maxBuffer: Infinity,
+    });
+    let at = 0;
+    for (const file of batched) {
+      const end = printed.indexOf(LINE_BREAK, at);
+      const [, type, size] = /^[0-9a-f]+ (\w+) (\d+)$/.exec(printed.toString("utf8", at, end)) ?? [];
+      at = end + 1;
+      if (size === undefined) continue;
+      if (type === "blob") read.set(file, printed.toString("utf8", at, at + Number(size)));
+      at += Number(size) + 1;
+    }
+  }
+  return files.map((file) => (file.includes("\n") ? fileAt(root, commit, file) : read.get(file)));
 }
 
 /** The files that differ between two commits or trees, the deleted ones included. */

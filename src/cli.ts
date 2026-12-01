@@ -15,7 +15,19 @@ function readStdin(): string {
 }
 
 /** What the command prints when it is called with words it does not know, named by the bin of the npm package. */
-export const USAGE = `Usage: deterministic-gates check [--format json], or deterministic-gates hook <${HOOK_EVENTS.join("|")}>`;
+export const USAGE = `Usage: deterministic-gates check [--since <rev>] [--format json], or deterministic-gates hook <${HOOK_EVENTS.join("|")}>`;
+
+/** What the words after `check` ask for, or nothing when one of them is not known, comes twice or lacks its value. */
+function checkOptions(words: string[]): { json: boolean; since?: string } | undefined {
+  const options: { json: boolean; since?: string } = { json: false };
+  for (let at = 0; at < words.length; at += 2) {
+    const value = words[at + 1];
+    if (words[at] === "--format" && value === "json" && !options.json) options.json = true;
+    else if (words[at] === "--since" && value !== undefined && options.since === undefined) options.since = value;
+    else return undefined;
+  }
+  return options;
+}
 
 // The helpers of the engine run only on import.meta.main, which came with Node 24.2: below, they are a silent green.
 const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
@@ -26,8 +38,8 @@ const oldNode =
 
 async function main([command, ...words]: string[]): Promise<void> {
   const [event] = words;
-  // For a tool, such as a CI or a script, where the text is for the one who reads the terminal.
-  const json = words.join(" ") === "--format json";
+  // JSON is for a tool, such as a CI or a script, where the text is for the one who reads the terminal.
+  const options = command === "check" ? checkOptions(words) : undefined;
   if (oldNode !== undefined) {
     if (command === "hook") console.log(JSON.stringify({ systemMessage: broken(oldNode) }));
     else {
@@ -37,14 +49,15 @@ async function main([command, ...words]: string[]): Promise<void> {
   } else if (command === "hook" && isHookEvent(event)) {
     const output = await handleHook(event, readStdin());
     if (output) console.log(JSON.stringify(output));
-  } else if (command === "check" && (json || event === undefined)) {
+  } else if (options !== undefined) {
+    const { json, since } = options;
     const root = configuredRoot(process.cwd());
     if (root === undefined) {
       console.error("Not in a git repository, or no .gates.json in it.");
       process.exitCode = 2;
     } else {
       try {
-        const all = await checkAll(root);
+        const all = await checkAll(root, since);
         console.log(json ? JSON.stringify(results(all), null, 2) : [summary(all), ...reports(all)].join("\n\n"));
         // A gate out of time judged nothing: a CI never passes on it.
         if (!all.outcomes.every(({ ok }) => ok)) process.exitCode = 1;

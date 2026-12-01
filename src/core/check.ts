@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   changedGatesFiles,
   type Gate,
@@ -24,7 +24,17 @@ import {
   type Outcome,
   wholeProject,
 } from "./run.ts";
-import { changedSince, emptyCommit, hasCommit, lastCommit, sharedDir, snapshot, workingTree } from "./snapshot.ts";
+import {
+  changedSince,
+  commitNamed,
+  emptyCommit,
+  hasCommit,
+  lastCommit,
+  listFiles,
+  sharedDir,
+  snapshot,
+  workingTree,
+} from "./snapshot.ts";
 import { readThere, readTurn, type TurnState, writeThere, writeTurn } from "./turn-state.ts";
 import { judgeWatch, keepWatch, startWatch, TURN_START_MS, watchReport } from "./watch.ts";
 
@@ -40,6 +50,8 @@ export interface CheckedTurn {
   changed: string[];
   outcomes: Outcome[];
   skipped: string[];
+  /** The compared gates a check since a commit left out: they have no report as of that commit to compare with. */
+  notJudged?: string[];
   ms: number;
   note?: string;
   showAllPasses?: boolean;
@@ -64,9 +76,17 @@ interface Missing {
 
 function missingTools(root: string, gates: Gate[]): Missing[] {
   return gates.flatMap((gate) => {
-    const why = missingTool(root, gate);
+    const { each } = gate;
+    const why = missingTool(root, gate, each === undefined ? undefined : () => projectDirs(root, each));
     return why === undefined ? [] : [{ gate, why }];
   });
+}
+
+/** The folders of the repo that hold the marker of a project, among the files git lists. */
+function projectDirs(root: string, marker: string): string[] {
+  return listFiles(root)
+    .filter((file) => basename(file) === marker)
+    .map((file) => dirname(file));
 }
 
 function runnable(gates: Gate[], missing: Missing[]): Gate[] {
@@ -209,14 +229,29 @@ function checkedTurn(
  * Runs each gate on every file of the repo, as if one turn had written it all: a compared gate counts every line
  * of its report, and a gate given the turn gets the empty tree. The state of the repo, for the owner or an agent
  * asked to clean it up, where the hook only ever judges a turn.
+ *
+ * Since a commit, it runs each gate on the files that differ between that commit and the working tree, with that
+ * commit as the turn: what a branch brings, for a hook before a push or a CI, in a repo whose old problems would
+ * fail the whole check. A compared gate is then not judged, and named: nothing holds its report as of that commit.
  */
-export async function checkAll(root: string): Promise<CheckedTurn> {
+export async function checkAll(root: string, since?: string): Promise<CheckedTurn> {
   const started = performance.now();
-  const empty = emptyCommit(root);
-  const files = changedSince(root, empty);
+  const from = since === undefined ? emptyCommit(root) : commitNamed(root, since);
+  if (from === undefined) throw new Error(`${since} is not a commit of this repo.`);
+  const files = changedSince(root, from);
   const config = gatesOf(readGatesFiles(root));
-  const results = await runGates(root, config.gates, files, empty, () => "");
-  return checkedTurn(files, results, started, refusedNotes(config.refused), config);
+  const unjudged =
+    since === undefined ? [] : config.gates.filter((gate) => isCompared(gate) && filesOf(gate, files).length);
+  const judged = config.gates.filter((gate) => !unjudged.includes(gate));
+  const results = await runGates(root, judged, files, from, () => "");
+  const notes = [
+    ...unjudged.map(
+      ({ name }) => `${name} not judged: a compared gate has no report as of the commit given to --since`,
+    ),
+    ...refusedNotes(config.refused),
+  ];
+  const checked = checkedTurn(files, results, started, notes, config);
+  return unjudged.length ? { ...checked, notJudged: unjudged.map(({ name }) => name) } : checked;
 }
 
 // A report holds for the tree a turn ends on only if the gate ran clean on the whole project. A gate that failed

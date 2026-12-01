@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isRecord, messageOf, parseJson } from "../core/json.ts";
 import { headed } from "../core/run.ts";
-import { fileAt } from "../core/snapshot.ts";
+import { filesAs } from "../core/snapshot.ts";
 
 // ESLint keeps the violations a repo chose to live with in a suppressions file, a count per file and rule, and
 // `eslint --suppress-all` writes every violation of now into it: the lint turns green with no comment in the code.
@@ -60,14 +60,15 @@ export function newBulkSuppressions(
 
 /** The counts the turn raised in the suppressions files given, each under the name of its file. */
 export function bulkSuppressions(root: string, turn: string, files: string[]): string[] {
-  return files.flatMap((file) => {
-    const before = fileAt(root, turn, file);
+  const held = filesAs(root, turn, files);
+  return files.flatMap((file, at) => {
+    const before = held[at];
     // ESLint names a source from the folder it runs in: the one of its suppressions file, or the root of the repo
     // when the repo keeps that file in a folder of its own. A source found in neither is never taken for a moved one.
-    const moved = (source: string) =>
-      [join(dirname(file), source), source].some(
-        (path) => existsSync(join(root, path)) && fileAt(root, turn, path) === undefined,
-      );
+    const moved = (source: string) => {
+      const paths = [join(dirname(file), source), source].filter((path) => existsSync(join(root, path)));
+      return filesAs(root, turn, paths).includes(undefined);
+    };
     const rose = newBulkSuppressions(
       before === undefined ? undefined : parseJson(before),
       parseJson(readFileSync(join(root, file), "utf8")),

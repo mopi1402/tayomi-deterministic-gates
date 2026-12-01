@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { headed } from "../core/run.ts";
-import { fileAt } from "../core/snapshot.ts";
+import { filesAs } from "../core/snapshot.ts";
 
 // The cheapest green is to silence the rule. This prints the rule suppressions the turn added to the changed files,
 // one per line, compared with the file as the turn started: the ones already there are the owner's business.
@@ -42,10 +42,9 @@ export function newSuppressions(before: string | undefined, after: string): Supp
 }
 
 function main(root: string, turn: string, files: string[]): void {
-  const found = files.flatMap((file) =>
-    newSuppressions(fileAt(root, turn, file), readFileSync(file, "utf8")).map(
-      ({ line, text }) => `${file}:${line}: ${text}`,
-    ),
+  const before = filesAs(root, turn, files);
+  const found = files.flatMap((file, at) =>
+    newSuppressions(before[at], readFileSync(file, "utf8")).map(({ line, text }) => `${file}:${line}: ${text}`),
   );
   if (!found.length) return;
   console.log(headed("New rule suppressions: fix the code, never the check.", found));

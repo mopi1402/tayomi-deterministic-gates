@@ -52,7 +52,7 @@ The first word of `run` is looked up in this order, so a gate can run Node, Pyth
 3. a package of the repo's `node_modules`, run through its command on Node, such as `eslint`;
 4. a program: by its path in the repo, such as `.venv/bin/ruff`, or by its name on the `PATH`, such as `go`, `gofmt` or `ruff`.
 
-Node is the one the repo pins as a package, in `node_modules/.bin`, as npx finds it, or else the one running the engine. A tool runs with `node_modules/.bin` first on its `PATH`, so the programs it starts find the same. A tool the repo pins beats one on the `PATH`, so write the pinned form when there is one, such as `["uv", "run", "ruff", ...]`. A gate whose program is not installed never runs, and the other gates still do. As a prompt arrives, the agent is asked to install the tool and you are told which gates are off. It is asked once, and again only when the list of missing tools changes or the session starts again.
+Node is the one the repo pins as a package, in `node_modules/.bin`, as npx finds it, or else the one running the engine. A tool runs with `node_modules/.bin` first on its `PATH`, so the programs it starts find the same. A tool the repo pins beats one on the `PATH`, so write the pinned form when there is one, such as `["uv", "run", "ruff", ...]`. A gate with `each` looks up a package and a program in the `node_modules` of the project first, then in the ones of the root: see [a repo of several projects](#a-repo-of-several-projects). A gate whose program is not installed never runs, and the other gates still do. As a prompt arrives, the agent is asked to install the tool and you are told which gates are off. It is asked once, and again only when the list of missing tools changes or the session starts again.
 
 In the arguments, `{files}` expands to the changed files the gate looks at, `{dirs}` to the folders of those files, and `{turn}` to the commit that holds the tree as the turn started. See [a gate aimed at the folders of the turn](#a-gate-aimed-at-the-folders-of-the-turn).
 
@@ -72,13 +72,39 @@ A gate runs its command from the root of the repo. In a repo of several projects
 }
 ```
 
-The project of a changed file is the nearest folder above it that holds the marker, up to the root of the repo: a file of `cli/test/` goes to `cli/test/go.mod` when there is one, else to `cli/go.mod`. A file with no marker above it starts nothing, which leaves out the folders the tool has nothing to do in, with no pattern per project. `{files}` expands to the files of the project, relative to its folder. The program is still found from the root of the repo, as any gate finds it.
+The project of a changed file is the nearest folder above it that holds the marker, up to the root of the repo: a file of `cli/test/` goes to `cli/test/go.mod` when there is one, else to `cli/go.mod`. A file with no marker above it starts nothing, which leaves out the folders the tool has nothing to do in, with no pattern per project. `{files}` expands to the files of the project, relative to its folder.
 
 The gate stays one gate. Its line in the summary names the projects it failed in, as in `vet [api, jobs]`, its report holds a block per failed project, under the folder its paths are relative to, and it is waived by its name. A project at the root of the repo is not named, so a repo of one project reads as it does without `each`.
 
 As many projects run at once as the machine has cores. When the agent stops, the time of the gate is for all its projects together, and a project it has no time left for is named as not judged. Under `check`, each project has that time whole, and the gate runs in every project of the repo.
 
-`each` is for a tool found on the `PATH` or at the root of the repo, such as Go or Python ones. A tool installed in the `node_modules` of a package, as pnpm installs them, is not found: programs are looked up from the root. A gate with `each` takes neither `compare` nor `watch`, and its command is never a script of the engine under `{engine}/`: such an entry is left out and named in the summary.
+A program named alone, such as `tsc`, is looked up in the `node_modules/.bin` of the project, then in the one of the root of the repo, then on the `PATH`, and a package of `node_modules`, such as `eslint`, in the project then at the root. The tool runs with those two `node_modules/.bin` first on its `PATH`, in that order. So a repo of several packages, each with its own `node_modules`, names its tools as a repo of one does:
+
+```json
+{
+  "name": "typecheck",
+  "severity": "error",
+  "files": "(\\.tsx?|(^|/)tsconfig\\.json)$",
+  "each": "package.json",
+  "run": ["tsc", "--noEmit", "--pretty", "false"]
+}
+```
+
+A project that does not have the tool, such as a package nobody installed, is told as broken, with `tsc is not installed`, while the gate still judges the projects that have it. As a prompt arrives, the tool is announced as missing only when neither the root nor any project has it. Name the tool itself, never `npm exec` nor `npx` without `--no`: they download and run a package of the registry when the tool is missing, and a package manager such as `yarn` tells a missing install as a failure of the code.
+
+To leave out a project that does not build on this machine, refuse its folder in `files`:
+
+```json
+{
+  "name": "build",
+  "severity": "error",
+  "files": "^(?!legacy/|vendor/).*\\.go$",
+  "each": "go.mod",
+  "run": ["go", "build", "./..."]
+}
+```
+
+A gate with `each` takes neither `compare` nor `watch`, and its command is never a script of the engine under `{engine}/`: such an entry is left out and named in the summary.
 
 ## A gate aimed at the folders of the turn
 

@@ -116,6 +116,8 @@ The two gates files alone: an agent that edits `.gates.json` or `.gates.local.js
 
 `npx @tayomi/deterministic-gates check` runs every gate on every file of the repo that matches, committed or not, as if one turn had written it all: a compared gate counts every line of its report. The summary and the failed reports print. The command exits with 1 when a gate fails or is out of time, since a CI must never pass on a gate that judged nothing, and with 2 when it cannot run: outside git, without a gates file, or with one it cannot read.
 
+`check --since <rev>` judges only what changed between a commit and the working tree, committed or not, untracked files included and ignored ones left out: every gate runs on the files that differ, with that commit as `{turn}`. It is the check of a branch, where the whole check is red on the old problems of a repo. A compared gate has no report as of that commit: it is not judged, the summary names it, and it changes nothing to the exit code. A `<rev>` git does not know exits with 2, as in a shallow clone that does not hold the commit.
+
 `check --format json` prints the same check for a tool to read, such as a CI or a script, with the same exit codes:
 
 ```json
@@ -131,12 +133,13 @@ The two gates files alone: an agent that edits `.gates.json` or `.gates.local.js
 }
 ```
 
-| `status`    | The gate                                         | It also holds          |
-| ----------- | ------------------------------------------------ | ---------------------- |
-| `passed`    | Ran and found nothing.                           | `durationMs`           |
-| `failed`    | Found a problem.                                 | `durationMs`, `report` |
-| `broken`    | Could not run: its `report` says what stops it.  | `durationMs`, `report` |
-| `timed-out` | Ran out of time, so it is neither green nor red. | `durationMs`           |
-| `skipped`   | Looks at no file of the repo.                    |                        |
+| `status`     | The gate                                         | It also holds          |
+| ------------ | ------------------------------------------------ | ---------------------- |
+| `passed`     | Ran and found nothing.                           | `durationMs`           |
+| `failed`     | Found a problem.                                 | `durationMs`, `report` |
+| `broken`     | Could not run: its `report` says what stops it.  | `durationMs`, `report` |
+| `timed-out`  | Ran out of time, so it is neither green nor red. | `durationMs`           |
+| `skipped`    | Looks at no file of the repo.                    |                        |
+| `not-judged` | A compared gate, under `--since`.                |                        |
 
 `ok` is false when a gate failed, broke or ran out of time, and a `report` is whole, where the agent gets an excerpt.

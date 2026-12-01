@@ -282,7 +282,9 @@ type GateResult =
   /** Stopped for lack of time, so neither green nor red. */
   | { name: string; status: "timed-out"; durationMs: number }
   /** No file it looks at changed. */
-  | { name: string; status: "skipped" };
+  | { name: string; status: "skipped" }
+  /** A compared gate, under a check since a commit: it has no report as of that commit to compare with. */
+  | { name: string; status: "not-judged" };
 
 function gateResult({ name, ok, ms, output, timedOut, broken }: Outcome): GateResult {
   const durationMs = Math.round(ms);
@@ -296,10 +298,11 @@ function gateResult({ name, ok, ms, output, timedOut, broken }: Outcome): GateRe
  * agent: whether it passed, which a gate out of time keeps it from, each gate with its status and its whole report, and
  * the notes of the check.
  */
-export function results({ outcomes, skipped, ms, note }: CheckedTurn) {
+export function results({ outcomes, skipped, notJudged = [], ms, note }: CheckedTurn) {
   const gates: GateResult[] = [
     ...outcomes.map(gateResult),
     ...skipped.map((name) => ({ name, status: "skipped" as const })),
+    ...notJudged.map((name) => ({ name, status: "not-judged" as const })),
   ];
   return { ok: outcomes.every(({ ok }) => ok), durationMs: Math.round(ms), gates, notes: note ? note.split("\n") : [] };
 }

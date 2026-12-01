@@ -1,6 +1,6 @@
 {
   "title": "Go",
-  "description": "Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. In a module too large to read whole when the agent stops, write {dirs} in place of ./... to aim a gate at the folders the turn touched. The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
+  "description": "Gates for a Go module, or for a repo of several. The build, vet, test and lint gates run in each module the turn touched, from the folder of its go.mod, so a monorepo with no module at its root needs nothing more. In a module too large to read whole when the agent stops, write {dirs} in place of ./... to aim a gate at the folders the turn touched. The vet and test gates read the test files, so the code go generate produces, such as a mock, must exist before they run: without it they fail with \"no required module provides package\". The toolchain comes from the PATH. The first build of a cold cache is slow, which is why these gates allow 60 seconds.",
   "gates": [
     {
       "description": "Builds every package of each module the turn touched.",
@@ -67,7 +67,7 @@
       }
     },
     {
-      "description": "Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev).",
+      "description": "Lints each module the turn touched with golangci-lint, and reports only the issues created since the turn started (--new-from-rev). Its exit codes 3 to 7 mean it could not lint, as with a configuration it cannot load or a golangci-lint built with an older Go than the module asks for: the gate is then told as broken.",
       "requires": [
         {
           "tool": "golangci-lint",
@@ -79,7 +79,8 @@
         "severity": "error",
         "files": "\\.go$",
         "each": "go.mod",
-        "run": ["golangci-lint", "run", "--new-from-rev", "{turn}"]
+        "run": ["golangci-lint", "run", "--new-from-rev", "{turn}"],
+        "brokenExitCodes": [3, 4, 5, 6, 7]
       }
     },
     {

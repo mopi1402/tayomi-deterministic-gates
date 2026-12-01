@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { commitAll, git, tempRepo } from "../testing.ts";
-import { changedSince, fileAt, hasCommit, lastCommit, listFiles, snapshot, workingTree } from "./snapshot.ts";
+import { changedSince, filesAs, hasCommit, lastCommit, listFiles, snapshot, workingTree } from "./snapshot.ts";
 
 let repo = "";
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -101,15 +101,41 @@ describe("a turn", () => {
   });
 });
 
-describe("fileAt", () => {
-  test("reads a file as a commit holds it, however long, and nothing for a file the commit does not have", () => {
+describe("filesAs", () => {
+  test("reads files as a commit holds them, however long or named, and nothing for one the commit does not have", () => {
     const repo = tempRepo();
     try {
       const long = "x".repeat(2 * 1024 * 1024);
       writeFileSync(join(repo, "long.json"), long);
+      writeFileSync(join(repo, "é à.ts"), "accentué\n");
+      writeFileSync(join(repo, "\nbreak.ts"), "after a break");
+      writeFileSync(join(repo, "empty.ts"), "");
+      mkdirSync(join(repo, "dir"));
+      writeFileSync(join(repo, "dir/in.ts"), "inside");
       commitAll(repo, "one");
-      assert.equal(fileAt(repo, "HEAD", "long.json"), long);
-      assert.equal(fileAt(repo, "HEAD", "missing.json"), undefined);
+      writeFileSync(join(repo, "dir/in.ts"), "changed since");
+      assert.deepEqual(
+        filesAs(repo, "HEAD", ["long.json", "missing.json", "é à.ts", "\nbreak.ts", "empty.ts", "dir/in.ts", "dir"]),
+        [long, undefined, "accentué\n", "after a break", "", "inside", undefined],
+      );
+      assert.deepEqual(filesAs(repo, "HEAD", []), []);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test("reads a thousand files in less than five seconds", () => {
+    const repo = tempRepo();
+    try {
+      const names = Array.from({ length: 1000 }, (_, at) => `src/file-${at}.go`);
+      mkdirSync(join(repo, "src"));
+      for (const name of names) writeFileSync(join(repo, name), `package src // ${name}\n`);
+      commitAll(repo, "one");
+      const started = performance.now();
+      const read = filesAs(repo, "HEAD", names);
+      const ms = performance.now() - started;
+      assert.equal(read[999], "package src // src/file-999.go\n");
+      assert.ok(ms < 5000, `${Math.round(ms)} ms`);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

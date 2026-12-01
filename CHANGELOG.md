@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.0
+
+### Added
+
+- `check --since <rev>` judges only what changed since a commit, for a pre-push hook or a CI in a repo with old problems
+- Under `each`, a tool is found in the `node_modules` of the project first, then at the root, then on the `PATH`
+
+### Changed
+
+- A project under `each` that does not have the tool is told as broken, and the gate still judges the others
+- The `lint` gate of the Go catalog tells a `golangci-lint` that could not run as broken
+- The TypeScript catalog says how to use its gates in a repo of several packages
+
+### Fixed
+
+- `no-new-suppressions` and `no-new-bulk-suppressions` no longer run out of time on thousands of files
+
 ## 0.12.0
 
 ### Added

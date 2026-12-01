@@ -1,3 +1,5 @@
 packages:
   - integration/typescript
   - integration/angular
+  - integration/typescript-packages/api
+  - integration/typescript-packages/web

@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { describe, test } from "node:test";
@@ -357,13 +367,27 @@ function assertInstalled(technology: string, entry: Entry): void {
   );
 }
 
+// The node_modules of a package of the sample, in the copy: its packages by a link, and each command as a script
+// that starts the one of the sample, since a command pnpm writes finds its package from the folder it is in.
+function installedAs(modules: string, copy: string): void {
+  if (!existsSync(join(modules, ".bin"))) return;
+  mkdirSync(join(copy, ".bin"), { recursive: true });
+  for (const name of readdirSync(modules)) if (name !== ".bin") symlinkSync(join(modules, name), join(copy, name));
+  for (const name of readdirSync(join(modules, ".bin"))) {
+    writeFileSync(join(copy, ".bin", name), `#!/bin/sh\nexec "${join(modules, ".bin", name)}" "$@"\n`);
+    chmodSync(join(copy, ".bin", name), 0o755);
+  }
+}
+
 /** A copy of the sample as a repo of its own, with the given gates, that the agent works in. */
-function project(technology: string, entries: Entry[], start: Edits = {}, settings: object = {}) {
+function project(technology: string, entries: Pick<Entry, "definition">[], start: Edits = {}, settings: object = {}) {
   const sample = sampleDir(technology);
   const root = mkdtempSync(join(tmpdir(), `gates-${technology}-`));
   cpSync(sample, root, { recursive: true, filter: (source) => basename(source) !== "node_modules" });
   for (const [file, text] of Object.entries(start)) writeFileSync(join(root, file), text);
   if (existsSync(join(sample, "node_modules"))) symlinkSync(join(sample, "node_modules"), join(root, "node_modules"));
+  for (const dir of readdirSync(sample))
+    installedAs(join(sample, dir, "node_modules"), join(root, dir, "node_modules"));
   writeFileSync(
     join(root, ".gates.json"),
     JSON.stringify({ ...settings, gates: entries.map(({ definition }) => definition) }),
@@ -535,6 +559,62 @@ describe("a repo of several Go modules, with none at its root", { concurrency: S
       systemMessage,
       new RegExp(`${inEach.map((name) => `- ${name}`).join("  ")}  · no matching file changed`),
     );
+  });
+});
+
+// A repo of two TypeScript packages, each with its own node_modules and none at the root, as a package manager
+// installs them: a gate that names tsc alone runs the one of each package the turn touched.
+describe("a repo of several packages, with no node_modules at its root", { concurrency: SIDE_BY_SIDE ? 2 : 1 }, () => {
+  const typecheck = {
+    definition: {
+      name: "typecheck",
+      severity: "error",
+      files: "(\\.tsx?|(^|/)tsconfig\\.json)$",
+      each: "package.json",
+      run: ["tsc", "--noEmit", "--pretty", "false"],
+    },
+  };
+  const SUM = "export function sum(a: number, b: number): number {\n  return b + a;\n}\n";
+  const LABEL = (count: string) => `export function label(count: number): string {\n  return ${count};\n}\n`;
+
+  /** One turn in the sample, with what the prompt asked the agent to install. */
+  async function turnIn(edits: Edits) {
+    const agent = project("typescript-packages", [typecheck]);
+    try {
+      const asked = await agent.prompt();
+      agent.edit(edits);
+      const output = await agent.stop();
+      assert.ok(output, "the stop is checked");
+      return { ...output, asked, systemMessage: stripVTControlCharacters(output.systemMessage) };
+    } finally {
+      await agent.remove();
+    }
+  }
+
+  test("has the tool in each package, and none at its root", () => {
+    const sample = sampleDir("typescript-packages");
+    for (const dir of ["api", "web"]) assert.ok(existsSync(join(sample, dir, "node_modules", ".bin", "tsc")), dir);
+    assert.equal(existsSync(join(sample, "node_modules")), false);
+  });
+
+  test("passes on a clean change in both, with the tsc of each", async () => {
+    const { decision, asked, systemMessage } = await turnIn({
+      "api/src/sum.ts": SUM,
+      "web/src/label.ts": LABEL("`${count}`"),
+    });
+    assert.equal(asked, undefined, "no tool is announced as missing");
+    assert.equal(decision, undefined, systemMessage);
+    assert.match(systemMessage, /1\/1 gates green/);
+  });
+
+  test("is red on a type fault in one package, and names that package alone", async () => {
+    const { decision, reason, systemMessage } = await turnIn({
+      "api/src/sum.ts": SUM,
+      "web/src/label.ts": LABEL("count"),
+    });
+    assert.equal(decision, "block", systemMessage);
+    assert.match(systemMessage, /^✗ typecheck \[web\] /m);
+    assert.match(reason ?? "", /^## typecheck\nin web, paths relative to it:\nsrc\/label\.ts\(2,3\): error TS2322/m);
   });
 });
 
