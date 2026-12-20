@@ -41,7 +41,7 @@ Codex runs no hook you have not reviewed: in a session, open `/hooks` and trust 
 
 ## Configure the gates
 
-The gates of a repo live in `.gates.json` at its root, committed. The quickest start is `catalog/`: one file per technology, each gate with what it catches and the tools it requires, and `catalog/index.html` is the same content as a page. Copy a gate into `.gates.json`, install what it requires, and adapt its `files` to the layout of the repo.
+The gates of a repo live in `.gates.json` at its root, committed. The quickest start is `catalog/`: one file per technology and one for any repo, each gate with what it catches and the tools it requires, and `catalog/index.html` is the same content as a page. Copy a gate into `.gates.json`, install what it requires, and adapt its `files` to the layout of the repo.
 
 A gate names a command, and the files that make it run:
 

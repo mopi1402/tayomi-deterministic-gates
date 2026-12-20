@@ -17,6 +17,9 @@
     "integration/typescript": {
       "ignoreDependencies": ["dependency-cruiser", "jscpd", "prettier"]
     },
+    "integration/repo": {
+      "ignoreDependencies": ["remark-cli"]
+    },
     "integration/angular": {
       "ignoreDependencies": ["@angular/cli"]
     },

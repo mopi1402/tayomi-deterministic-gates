@@ -12,11 +12,11 @@ const ENTRY = {
 const catalog = (gates: unknown[]) => JSON.stringify({ title: "Python", description: "Python files.", gates });
 
 describe("the catalog", () => {
-  test("ships Angular, TypeScript, Go and Python, and every entry is a gate the engine accepts", () => {
+  test("ships Angular, TypeScript, Go, Python and the gates of any repo, and every entry is a gate the engine accepts", () => {
     const catalogs = readCatalogs(CATALOG_DIR);
     assert.deepEqual(
       catalogs.map(({ id }) => id),
-      ["angular", "go", "python", "typescript"],
+      ["angular", "go", "python", "repo", "typescript"],
     );
     assert.ok(catalogs.every(({ entries }) => entries.length > 0));
   });

@@ -40,7 +40,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h1>Gate catalog</h1>
 <p>The gates worth copying into a repo. Nothing here runs by itself: the engine reads only the repo's <code>.gates.json</code>. Copy the definition of a gate there, install what it requires, and adapt its <code>files</code> to the layout of the repo.</p>
 <p>Generated from <code>catalog/*.json</code> by <code>pnpm catalog</code>: edit those files, never this page.</p>
-<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#typescript">TypeScript (11)</a></nav>
+<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#typescript">TypeScript (11)</a></nav>
 </header>
 <section id="angular">
 <h2>Angular</h2>
@@ -357,6 +357,60 @@ summary { cursor: pointer; color: var(--muted); }
     &quot;{engine}/src/helpers/new-suppressions.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
+  ]
+}</code></pre></details>
+</article>
+</section>
+<section id="repo">
+<h2>Any repo</h2>
+<p>Gates that read no language: they fit a repo of any technology, next to the gates of its own catalog.</p>
+<article id="repo/secrets">
+<h3><code>repo/secrets</code></h3>
+<p>Scans the files of the repo for a secret: a key, a token, a password. An agent that needs a credential to make a call work writes it where the call is, and a secret that reached a commit is one to revoke. Gitleaks reads every file under the folder, the ones git ignores too: a .gitleaks.toml at the root leaves out node_modules and the like.</p>
+<dl>
+<dt>Runs</dt><dd><code>gitleaks dir . --no-banner --no-color --redact --verbose --exit-code 2</code></dd>
+<dt>When the turn changes</dt><dd><code>^</code></dd>
+<dt>Requires</dt><dd><ul><li><code>gitleaks</code>: brew install gitleaks, or see <a href="https://github.com/gitleaks/gitleaks#installing">https://github.com/gitleaks/gitleaks#installing</a></li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;secrets&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;^&quot;,
+  &quot;run&quot;: [
+    &quot;gitleaks&quot;,
+    &quot;dir&quot;,
+    &quot;.&quot;,
+    &quot;--no-banner&quot;,
+    &quot;--no-color&quot;,
+    &quot;--redact&quot;,
+    &quot;--verbose&quot;,
+    &quot;--exit-code&quot;,
+    &quot;2&quot;
+  ],
+  &quot;brokenExitCodes&quot;: [
+    1
+  ]
+}</code></pre></details>
+</article>
+<article id="repo/links">
+<h3><code>repo/links</code></h3>
+<p>Checks that every link of a Markdown file leads to a file and a heading that exist. An agent that moves or renames a file rarely looks for the pages that link to it. It needs a .remarkrc.json that names the remark-validate-links plugin.</p>
+<dl>
+<dt>Runs</dt><dd><code>remark-cli . --quiet --frail --no-stdout --no-color</code></dd>
+<dt>When the turn changes</dt><dd><code>^</code></dd>
+<dt>Requires</dt><dd><ul><li><code>remark-cli</code>: npm install --save-dev remark-cli</li><li><code>remark-validate-links</code>: npm install --save-dev remark-validate-links</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;links&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;^&quot;,
+  &quot;run&quot;: [
+    &quot;remark-cli&quot;,
+    &quot;.&quot;,
+    &quot;--quiet&quot;,
+    &quot;--frail&quot;,
+    &quot;--no-stdout&quot;,
+    &quot;--no-color&quot;
   ]
 }</code></pre></details>
 </article>

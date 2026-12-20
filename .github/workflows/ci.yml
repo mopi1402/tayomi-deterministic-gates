@@ -41,6 +41,9 @@ jobs:
       - run: |
           uv tool install ruff@0.17.5
           echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check

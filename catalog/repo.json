@@ -1,0 +1,41 @@
+{
+  "title": "Any repo",
+  "description": "Gates that read no language: they fit a repo of any technology, next to the gates of its own catalog.",
+  "gates": [
+    {
+      "description": "Scans the files of the repo for a secret: a key, a token, a password. An agent that needs a credential to make a call work writes it where the call is, and a secret that reached a commit is one to revoke. Gitleaks reads every file under the folder, the ones git ignores too: a .gitleaks.toml at the root leaves out node_modules and the like.",
+      "requires": [
+        {
+          "tool": "gitleaks",
+          "install": "brew install gitleaks, or see https://github.com/gitleaks/gitleaks#installing"
+        }
+      ],
+      "gate": {
+        "name": "secrets",
+        "severity": "error",
+        "files": "^",
+        "run": ["gitleaks", "dir", ".", "--no-banner", "--no-color", "--redact", "--verbose", "--exit-code", "2"],
+        "brokenExitCodes": [1]
+      }
+    },
+    {
+      "description": "Checks that every link of a Markdown file leads to a file and a heading that exist. An agent that moves or renames a file rarely looks for the pages that link to it. It needs a .remarkrc.json that names the remark-validate-links plugin.",
+      "requires": [
+        {
+          "tool": "remark-cli",
+          "install": "npm install --save-dev remark-cli"
+        },
+        {
+          "tool": "remark-validate-links",
+          "install": "npm install --save-dev remark-validate-links"
+        }
+      ],
+      "gate": {
+        "name": "links",
+        "severity": "error",
+        "files": "^",
+        "run": ["remark-cli", ".", "--quiet", "--frail", "--no-stdout", "--no-color"]
+      }
+    }
+  ]
+}

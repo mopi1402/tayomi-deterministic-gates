@@ -346,6 +346,27 @@ export class Hello {
       },
     ],
   },
+  repo: {
+    clean: {
+      "docs/guide.md": "# Guide\n\nBack to [the sample](../README.md), and its [first lines](../README.md#sample).\n",
+    },
+    faults: [
+      {
+        gate: "secrets",
+        what: "a key written in a file",
+        // In pieces: whole, the key would be a secret of this repo to every scanner that reads it.
+        edits: { "deploy.env": `API_KEY=${["sk_live_", "4eC39HqLyjWDarjtT1zdp7dc", "9aB2xK7Q"].join("")}\n` },
+        says: /^File: +deploy\.env$/m,
+        saysNot: /sk_live_/,
+      },
+      {
+        gate: "links",
+        what: "a link to a file that does not exist",
+        edits: { "README.md": "# Sample\n\nSee [the guide](docs/missing.md).\n" },
+        says: /Cannot find file `docs\/missing\.md`/,
+      },
+    ],
+  },
 };
 
 function sampleDir(technology: string): string {

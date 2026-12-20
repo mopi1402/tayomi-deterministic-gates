@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Folders that git ignores"
+paths = ['''^node_modules/''', '''^\.git/''']
