@@ -40,7 +40,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h1>Gate catalog</h1>
 <p>The gates worth copying into a repo. Nothing here runs by itself: the engine reads only the repo's <code>.gates.json</code>. Copy the definition of a gate there, install what it requires, and adapt its <code>files</code> to the layout of the repo.</p>
 <p>Generated from <code>catalog/*.json</code> by <code>pnpm catalog</code>: edit those files, never this page.</p>
-<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#typescript">TypeScript (10)</a></nav>
+<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#typescript">TypeScript (11)</a></nav>
 </header>
 <section id="angular">
 <h2>Angular</h2>
@@ -544,6 +544,24 @@ summary { cursor: pointer; color: var(--muted); }
   ],
   &quot;compare&quot;: &quot;turn-start&quot;,
   &quot;ignoreLines&quot;: &quot;\\(\\d+\\)$&quot;
+}</code></pre></details>
+</article>
+<article id="typescript/boundaries">
+<h3><code>typescript/boundaries</code></h3>
+<p>Checks every import against the rules of the repo's dependency-cruiser config: a folder that must not import another, two modules that import each other. An agent takes the shortest import to what it needs, and a boundary only a review holds ends up crossed. Give it the source folders of the repo in place of src; dependency-cruiser --init writes a first config. In a repo that already breaks its rules, --ignore-known passes over the violations a baseline lists.</p>
+<dl>
+<dt>Runs</dt><dd><code>dependency-cruiser src</code></dd>
+<dt>When the turn changes</dt><dd><code>(\.(ts|tsx)|^\.dependency-cruiser\.(json|js|cjs|mjs)|^tsconfig\.json)$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>dependency-cruiser</code>: npm install --save-dev dependency-cruiser</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;boundaries&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;(\\.(ts|tsx)|^\\.dependency-cruiser\\.(json|js|cjs|mjs)|^tsconfig\\.json)$&quot;,
+  &quot;run&quot;: [
+    &quot;dependency-cruiser&quot;,
+    &quot;src&quot;
+  ]
 }</code></pre></details>
 </article>
 <article id="typescript/no-new-suppressions">

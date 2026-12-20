@@ -142,6 +142,21 @@
       }
     },
     {
+      "description": "Checks every import against the rules of the repo's dependency-cruiser config: a folder that must not import another, two modules that import each other. An agent takes the shortest import to what it needs, and a boundary only a review holds ends up crossed. Give it the source folders of the repo in place of src; dependency-cruiser --init writes a first config. In a repo that already breaks its rules, --ignore-known passes over the violations a baseline lists.",
+      "requires": [
+        {
+          "tool": "dependency-cruiser",
+          "install": "npm install --save-dev dependency-cruiser"
+        }
+      ],
+      "gate": {
+        "name": "boundaries",
+        "severity": "error",
+        "files": "(\\.(ts|tsx)|^\\.dependency-cruiser\\.(json|js|cjs|mjs)|^tsconfig\\.json)$",
+        "run": ["dependency-cruiser", "src"]
+      }
+    },
+    {
       "description": "Fails on the rule suppressions the turn added, never on the ones already there: eslint-disable, @ts-ignore, @ts-expect-error, @ts-nocheck, prettier-ignore, biome-ignore, stylelint-disable. The cheapest green is to silence the rule, and this is the gate that refuses it.",
       "requires": [],
       "gate": {

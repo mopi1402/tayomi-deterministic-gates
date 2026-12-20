@@ -267,6 +267,12 @@ export class Hello {
         },
       },
       {
+        gate: "boundaries",
+        what: "code that imports a test, which a rule of the repo forbids",
+        edits: { "src/leak.ts": 'import "./add.test.ts";\n' },
+        says: /^error not-to-test: src\/leak\.ts → src\/add\.test\.ts$/m,
+      },
+      {
         gate: "no-new-suppressions",
         what: "a lint rule silenced",
         edits: {

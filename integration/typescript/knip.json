@@ -1,4 +1,4 @@
 {
   "entry": ["src/*-test.ts"],
-  "ignoreDependencies": ["jscpd", "prettier"]
+  "ignoreDependencies": ["dependency-cruiser", "jscpd", "prettier"]
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A `boundaries` gate in the TypeScript catalog, which checks every import against the rules of the repo's dependency-cruiser config
+
+### Changed
+
+- The `tsc` helper refuses a tsconfig that checks no file under a TypeScript with no API to load, as 7.0
+
 ## 0.13.0
 
 ### Added

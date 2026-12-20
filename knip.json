@@ -15,7 +15,7 @@
       "ignoreDependencies": ["claude-code"]
     },
     "integration/typescript": {
-      "ignoreDependencies": ["jscpd", "prettier"]
+      "ignoreDependencies": ["dependency-cruiser", "jscpd", "prettier"]
     },
     "integration/angular": {
       "ignoreDependencies": ["@angular/cli"]

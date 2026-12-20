@@ -1,0 +1,23 @@
+{
+  "forbidden": [
+    {
+      "name": "no-circular",
+      "severity": "error",
+      "comment": "Two modules that import each other cannot be read, tested or moved one at a time.",
+      "from": {},
+      "to": { "circular": true }
+    },
+    {
+      "name": "not-to-test",
+      "severity": "error",
+      "comment": "A test imports the code, never the reverse: the code would ship with its tests.",
+      "from": { "pathNot": "[.-]test\\.ts$" },
+      "to": { "path": "[.-]test\\.ts$" }
+    }
+  ],
+  "options": {
+    "doNotFollow": { "path": "node_modules" },
+    "tsPreCompilationDeps": true,
+    "tsConfig": { "fileName": "tsconfig.json" }
+  }
+}

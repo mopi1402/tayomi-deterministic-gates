@@ -40,4 +40,21 @@ describe("tsc, as a gate runs it", () => {
     assert.equal(nothingChecked(root, ["-p", "tsconfig.app.json"]), undefined);
     assert.equal(nothingChecked(root, ["--project", "tsconfig.app.json"]), undefined);
   });
+
+  test("asks tsc itself what a tsconfig reads, so a TypeScript with no API to load, as 7.0, is judged too", () => {
+    const bare = mkdtempSync(join(tmpdir(), "gates-tsc-"));
+    const typescript = join(bare, "node_modules", "typescript");
+    mkdirSync(join(typescript, "bin"), { recursive: true });
+    writeFileSync(join(typescript, "package.json"), JSON.stringify({ name: "typescript", bin: { tsc: "bin/tsc" } }));
+    const shown = { compilerOptions: {}, references: [{ path: "./tsconfig.app.json" }, { path: "lib" }] };
+    writeFileSync(join(typescript, "bin", "tsc"), `console.log(${JSON.stringify(JSON.stringify(shown))});`);
+    try {
+      assert.equal(
+        nothingChecked(bare, ["--noEmit"]),
+        "tsconfig.json checks no file: it only references tsconfig.app.json and lib/tsconfig.json. Add -p and the one to check to the gate's run.",
+      );
+    } finally {
+      rmSync(bare, { recursive: true, force: true });
+    }
+  });
 });
