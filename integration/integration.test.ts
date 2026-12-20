@@ -65,6 +65,15 @@ const ORDER = `export function describeOrder(items: string[], total: number, cur
 }
 `;
 
+const GRADE = `export function grade(score: number, bonus: number): string {
+  if (score < 0 || bonus < 0) return "invalid";
+  if (score + bonus >= 90) return "A";
+  if (score + bonus >= 75) return "B";
+  if (score + bonus >= 60) return "C";
+  return bonus ? "D" : "E";
+}
+`;
+
 const TAGS = "export function tags(k: string): string[] | undefined {\n  return k ? undefined : [k];\n}\n";
 const SPREAD = (name: string) => `import { tags } from "./tags.ts";\n\nexport const ${name} = [...tags("${name}")];\n`;
 
@@ -231,6 +240,12 @@ export class Hello {
         gate: "no-new-clones",
         what: "a function pasted twice",
         edits: { "src/first.ts": ORDER, "src/second.ts": ORDER },
+      },
+      {
+        gate: "no-new-crap",
+        what: "a new function with branches and no test",
+        edits: { "src/grade.ts": GRADE },
+        says: /^src\/grade\.ts:1: Function 'grade': score 56, complexity 7, coverage 0%$/m,
       },
       {
         gate: "no-new-strict-errors",

@@ -40,7 +40,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h1>Gate catalog</h1>
 <p>The gates worth copying into a repo. Nothing here runs by itself: the engine reads only the repo's <code>.gates.json</code>. Copy the definition of a gate there, install what it requires, and adapt its <code>files</code> to the layout of the repo.</p>
 <p>Generated from <code>catalog/*.json</code> by <code>pnpm catalog</code>: edit those files, never this page.</p>
-<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#typescript">TypeScript (11)</a></nav>
+<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#typescript">TypeScript (12)</a></nav>
 </header>
 <section id="angular">
 <h2>Angular</h2>
@@ -542,6 +542,25 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;run&quot;: [
     &quot;{engine}/src/helpers/new-clones.ts&quot;,
     &quot;{turn}&quot;
+  ]
+}</code></pre></details>
+</article>
+<article id="typescript/no-new-crap">
+<h3><code>typescript/no-new-crap</code></h3>
+<p>Fails on a function with many branches that its tests do not run: the one a review finds ten tickets later, when the fix is a refactoring. The score of a function is complexity² × (1 − coverage)³ + complexity, from the complexity ESLint counts with the config of the repo, and the coverage of the Vitest tests that reach the changed files. A function above 30 is refused only when the turn made it so: it is new, or the turn added a branch to it. An old one the turn only edited or moved is left, and a renamed one counts as new. The report says to split the function or to test it. --max &lt;n&gt; names another limit. The whole check scores every function of the repo.</p>
+<dl>
+<dt>Runs</dt><dd><code>{engine}/src/helpers/new-crap.ts {turn} {files}</code></dd>
+<dt>When the turn changes</dt><dd><code>^(?!.*\.(test|spec)\.).*\.(ts|tsx)$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>eslint</code>: npm install --save-dev eslint</li><li><code>vitest</code>: npm install --save-dev vitest</li><li><code>@vitest/coverage-v8</code>: npm install --save-dev @vitest/coverage-v8</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;no-new-crap&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;^(?!.*\\.(test|spec)\\.).*\\.(ts|tsx)$&quot;,
+  &quot;run&quot;: [
+    &quot;{engine}/src/helpers/new-crap.ts&quot;,
+    &quot;{turn}&quot;,
+    &quot;{files}&quot;
   ]
 }</code></pre></details>
 </article>

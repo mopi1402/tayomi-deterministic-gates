@@ -97,6 +97,29 @@
       }
     },
     {
+      "description": "Fails on a function with many branches that its tests do not run: the one a review finds ten tickets later, when the fix is a refactoring. The score of a function is complexity² × (1 − coverage)³ + complexity, from the complexity ESLint counts with the config of the repo, and the coverage of the Vitest tests that reach the changed files. A function above 30 is refused only when the turn made it so: it is new, or the turn added a branch to it. An old one the turn only edited or moved is left, and a renamed one counts as new. The report says to split the function or to test it. --max <n> names another limit. The whole check scores every function of the repo.",
+      "requires": [
+        {
+          "tool": "eslint",
+          "install": "npm install --save-dev eslint"
+        },
+        {
+          "tool": "vitest",
+          "install": "npm install --save-dev vitest"
+        },
+        {
+          "tool": "@vitest/coverage-v8",
+          "install": "npm install --save-dev @vitest/coverage-v8"
+        }
+      ],
+      "gate": {
+        "name": "no-new-crap",
+        "severity": "error",
+        "files": "^(?!.*\\.(test|spec)\\.).*\\.(ts|tsx)$",
+        "run": ["{engine}/src/helpers/new-crap.ts", "{turn}", "{files}"]
+      }
+    },
+    {
       "description": "Type-checks the project with strictNullChecks and strictPropertyInitialization on, and fails only on the errors the turn added: a project that turned them off, with more errors than it can fix at once, stops growing new ones. An error is told by its file, code and source line, since tsc prints the types of a message otherwise from one compilation to the next: one a change moves to another line is not new, nor one tsc reports with the same message in another file the turn did not change, nor one on a line the turn changed, as long as its file has no more errors of its code than at the turn start. The agent still reads the message. tsc keeps watching between turns; without the watch, it runs at each prompt and stop instead. Refused when tsconfig.json only references others, as in an Angular project, since tsc would check no file: give it -p and a tsconfig. The whole check counts every error. The watch is asked for a cycle through tsconfig.json: with -p, give its watch.sync the same tsconfig.",
       "requires": [
         {

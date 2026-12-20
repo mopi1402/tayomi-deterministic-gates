@@ -6,6 +6,7 @@
 
 - A `boundaries` gate in the TypeScript catalog, which checks every import against the rules of the repo's dependency-cruiser config
 - A catalog for any repo, with a `secrets` gate that scans the files with Gitleaks and a `links` gate that checks the links of the Markdown files
+- A `no-new-crap` gate in the TypeScript catalog, which refuses a function the turn wrote with many branches and no test that runs them
 
 ### Changed
 
