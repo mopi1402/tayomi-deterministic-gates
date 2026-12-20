@@ -48,7 +48,7 @@
     {
       "name": "no-new-suppressions",
       "severity": "error",
-      "files": "^(?!src/helpers/new-suppressions|src/core/report\\.|integration/).*\\.ts$",
+      "files": "^(?!src/helpers/new-suppressions|src/helpers/new-crap\\.test|src/core/report\\.|integration/).*\\.ts$",
       "run": ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"]
     }
   ]

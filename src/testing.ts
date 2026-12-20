@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { CheckedTurn } from "./core/check.ts";
 import type { Outcome } from "./core/run.ts";
 
@@ -24,6 +24,14 @@ export function tempRepo(): string {
 export function commitAll(repo: string, message: string): void {
   git(repo, ["add", "--all"]);
   git(repo, ["-c", "user.name=test", "-c", "user.email=test@test.invalid", "commit", "--quiet", "-m", message]);
+}
+
+/** Writes files in a repo, each by its path from the root, with the folders it needs. */
+export function writeFiles(repo: string, files: Record<string, string>): void {
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), text);
+  }
 }
 
 export function writeGates(repo: string, ...gates: object[]): void {

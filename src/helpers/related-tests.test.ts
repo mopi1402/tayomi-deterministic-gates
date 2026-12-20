@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { relatedTests } from "./related-tests.ts";
 import report from "./test-reporter.ts";
-import { tempRepo } from "../testing.ts";
+import { tempRepo, writeFiles } from "../testing.ts";
 
 const HELPER = join(import.meta.dirname, "related-tests.ts");
 const NODE_TESTS = /-test\.ts$/;
@@ -13,10 +13,7 @@ const NODE_TESTS = /-test\.ts$/;
 let repo = "";
 
 function write(files: Record<string, string>) {
-  for (const [file, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(repo, file)), { recursive: true });
-    writeFileSync(join(repo, file), text);
-  }
+  writeFiles(repo, files);
 }
 
 beforeEach(() => {
