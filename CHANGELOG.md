@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.15.0
 
 ### Added
 
 - A `lint-config` and a `typecheck-config` gate in the TypeScript catalog, which refuse an ESLint config or a tsconfig that left the reference the repo commits
+- Under `check`, the command of a gate gets `GATES_NO_TURN=1`, to tell a check from the end of a turn
 
 ## 0.14.0
 
