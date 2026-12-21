@@ -7,6 +7,9 @@ import { emptyCommit } from "../core/snapshot.ts";
 import { commitAll, git, tempRepo, writeFiles } from "../testing.ts";
 import { configReference, differences, eslintOptions, normalized } from "./config-reference.ts";
 
+// A check that runs these tests says there is no turn, through the environment they inherit: they start without it.
+delete process.env.GATES_NO_TURN;
+
 describe("differences", () => {
   test("names an option whose value changed, with the value of the reference and the one of now", () => {
     assert.deepEqual(

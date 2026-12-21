@@ -18,7 +18,9 @@ function git(root: string, args: string[], { env = process.env, input }: GitOpti
     encoding: "utf8",
     env,
     input,
-    stdio: "pipe",
+    // No input to send, no pipe to close: git reads an input that has already ended, where it once waited for ever
+    // on a pipe Node had left open on a busy machine.
+    stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
     maxBuffer: Infinity,
   });
   return printed.replace(/\n$/, "");
