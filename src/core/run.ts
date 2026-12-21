@@ -67,6 +67,12 @@ function repoNode(root: string, dir = root): string {
 /** Set for a gate whose prompt the repo replaces: its command leaves out the line it would tell the agent itself. */
 const PROMPT_REPLACED = "GATES_PROMPT_REPLACED";
 
+/**
+ * Set for every gate of a whole check, since a commit or not: no turn ends there, so nobody is kept from approving
+ * their own change, and no waiver is read. A command that guards against the turn reads it to stand down.
+ */
+export const NO_TURN = "GATES_NO_TURN";
+
 /** The report of an engine helper: its own line for the agent, unless the repo says another instead, then its list. */
 export function headed(own: string, lines: string[], env = process.env): string {
   return [...(env[PROMPT_REPLACED] ? [] : [own]), ...lines].join("\n");

@@ -56,6 +56,8 @@ Node is the one the repo pins as a package, in `node_modules/.bin`, as npx finds
 
 In the arguments, `{files}` expands to the changed files the gate looks at, `{dirs}` to the folders of those files, and `{turn}` to the commit that holds the tree as the turn started. See [a gate aimed at the folders of the turn](#a-gate-aimed-at-the-folders-of-the-turn).
 
+Under `check`, with or without `--since`, the `run` of every gate gets `GATES_NO_TURN=1`: no turn ends there, even when `{turn}` is a commit. A command that guards against what an agent does within a turn reads it to stand down, and a script of the repo may do the same. A gate run when the agent stops never gets it.
+
 A gate whose entry is wrong, such as with an unknown field, is left out and named in the summary, and the other gates still run.
 
 ## A repo of several projects

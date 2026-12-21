@@ -198,6 +198,36 @@
         "files": "(^|/)eslint-suppressions\\.json$",
         "run": ["{engine}/src/helpers/bulk-suppressions.ts", "{turn}", "{files}"]
       }
+    },
+    {
+      "description": "Fails when the ESLint config left its reference: the rules ESLint ends up with for a file, once every preset and override is applied, compared with eslint.reference.json. An agent that cannot fix a violation weakens the rule in the config, and lint and no-new-crap go blind with no gate turning red. Any difference is refused: a rule turned off, lowered, given other options, removed or added. Give it one file per kind the config tells apart, such as a source and a test, in place of src/index.ts: the file need not exist. With no reference, the gate fails with the command that writes one, and --reference names another file. The helper writes the reference, as a package manager writes a lockfile: leave it out of Prettier, in .prettierignore. A reference the turn wrote again holds from the next turn: the agent restores the config, or waives with the reason when you asked for the change. Under check, the reference is the one of the working tree.",
+      "requires": [
+        {
+          "tool": "eslint",
+          "install": "npm install --save-dev eslint"
+        }
+      ],
+      "gate": {
+        "name": "lint-config",
+        "severity": "error",
+        "files": "^",
+        "run": ["{engine}/src/helpers/config-reference.ts", "eslint", "{turn}", "src/index.ts"]
+      }
+    },
+    {
+      "description": "Fails when the tsconfig left its reference: the compiler options tsc ends up with, once every extends is applied, compared with tsconfig.reference.json. An agent that cannot fix a type error turns strict off, and typecheck goes blind with no gate turning red. Any difference is refused: an option changed, removed or added. A file added to the project is not one. With no reference, the gate fails with the command that writes one; -p names another tsconfig, and --reference another file. The helper writes the reference, as a package manager writes a lockfile: leave it out of Prettier, in .prettierignore. A reference the turn wrote again holds from the next turn: the agent restores the config, or waives with the reason when you asked for the change. Under check, the reference is the one of the working tree.",
+      "requires": [
+        {
+          "tool": "typescript",
+          "install": "npm install --save-dev typescript"
+        }
+      ],
+      "gate": {
+        "name": "typecheck-config",
+        "severity": "error",
+        "files": "^",
+        "run": ["{engine}/src/helpers/config-reference.ts", "tsc", "{turn}"]
+      }
     }
   ]
 }

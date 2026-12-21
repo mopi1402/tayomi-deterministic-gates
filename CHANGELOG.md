@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A `lint-config` and a `typecheck-config` gate in the TypeScript catalog, which refuse an ESLint config or a tsconfig that left the reference the repo commits
+
 ## 0.14.0
 
 ### Added

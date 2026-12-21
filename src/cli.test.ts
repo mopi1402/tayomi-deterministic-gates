@@ -48,6 +48,15 @@ describe("check", () => {
     assert.doesNotMatch(stdout, /agent/);
   });
 
+  test("tells the command of a gate that there is no turn, with or without --since", () => {
+    writeFileSync(join(repo, "said.mjs"), "console.log(`no turn: ${process.env.GATES_NO_TURN}`); process.exit(1)");
+    writeGates(repo, { name: "said", severity: "error", files: "\\.ts$", run: ["said.mjs"] });
+    commitAll(repo, "start");
+    writeFileSync(join(repo, "a.ts"), "1");
+    assert.match(cli(["check"]).stdout, /## said\nno turn: 1/);
+    assert.match(cli(["check", "--since", "HEAD"]).stdout, /## said\nno turn: 1/);
+  });
+
   test("exits with 0 when every gate is green", () => {
     writeFileSync(join(repo, "pass.mjs"), "");
     writeFileSync(join(repo, "a.ts"), "1");

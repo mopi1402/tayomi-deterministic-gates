@@ -21,6 +21,7 @@ import {
   givenFiles,
   missingTool,
   namesFiles,
+  NO_TURN,
   type Outcome,
   wholeProject,
 } from "./run.ts";
@@ -243,7 +244,16 @@ export async function checkAll(root: string, since?: string): Promise<CheckedTur
   const unjudged =
     since === undefined ? [] : config.gates.filter((gate) => isCompared(gate) && filesOf(gate, files).length);
   const judged = config.gates.filter((gate) => !unjudged.includes(gate));
-  const results = await runGates(root, judged, files, from, () => "");
+  // Said through the environment of this process, which the command of each gate inherits: a check runs alone in it.
+  const said = process.env[NO_TURN];
+  process.env[NO_TURN] = "1";
+  let results: Result[];
+  try {
+    results = await runGates(root, judged, files, from, () => "");
+  } finally {
+    if (said === undefined) delete process.env[NO_TURN];
+    else process.env[NO_TURN] = said;
+  }
   const notes = [
     ...unjudged.map(
       ({ name }) => `${name} not judged: a compared gate has no report as of the commit given to --since`,

@@ -170,6 +170,12 @@ describe("handleHook", () => {
     assert.match(reason, /## replaced\nWaive it, naming the file\.\nown line: 1/);
   });
 
+  test("never tells the command of a gate that there is no turn: the agent stops at the end of one", async () => {
+    const said = 'console.log(`no turn: ${process.env.GATES_NO_TURN ?? "unset"}`); process.exit(1);';
+    const gates = [{ name: "said", severity: "error", files: "\\.ts$", run: ["said.mjs"] }];
+    assert.match(await sentBack({ gates }, said), /## said\nno turn: unset/);
+  });
+
   test("sends of the reports what the repo keeps: no omitted line, and no more characters than its total", async () => {
     const said =
       'console.log(["noise", ...Array.from({ length: 300 }, (_, at) => `problem ${at}`)].join("\\n")); process.exit(1);';

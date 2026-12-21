@@ -248,6 +248,24 @@ export class Hello {
         says: /^src\/grade\.ts:1: Function 'grade': score 56, complexity 7, coverage 0%$/m,
       },
       {
+        gate: "lint-config",
+        what: "a rule turned off in the ESLint config",
+        edits: {
+          "eslint.config.js":
+            'import tseslint from "typescript-eslint";\n\nexport default tseslint.config(...tseslint.configs.recommended, {\n  rules: { "@typescript-eslint/no-explicit-any": "off" },\n});\n',
+        },
+        says: /^src\/index\.ts: @typescript-eslint\/no-explicit-any: "error" -> "off"$/m,
+      },
+      {
+        gate: "typecheck-config",
+        what: "a compiler option changed in the tsconfig",
+        edits: {
+          "tsconfig.json":
+            '{\n  "compilerOptions": {\n    "target": "es2024",\n    "lib": ["es2024"],\n    "module": "nodenext",\n    "moduleResolution": "nodenext",\n    "types": ["node"],\n    "noEmit": true,\n    "allowImportingTsExtensions": true,\n    "strict": true,\n    "strictNullChecks": false,\n    "strictPropertyInitialization": false,\n    "skipLibCheck": false\n  },\n  "include": ["src"]\n}\n',
+        },
+        says: /^tsconfig\.json: skipLibCheck: true -> false$/m,
+      },
+      {
         gate: "no-new-strict-errors",
         what: "a value that may be undefined, which the project lets through with strictNullChecks off",
         edits: {

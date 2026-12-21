@@ -110,7 +110,7 @@ The turn of each session, the last reports of each repo, and the process and out
 
 ## What the lock covers
 
-The two gates files alone: an agent that edits `.gates.json` or `.gates.local.json` mid-turn changes the next turn, never its own, and the summary says so. The configuration of a tool, such as `tsconfig.json` or `eslint.config.js`, is read as it is when the gate runs, and only the conduct the agent is told keeps it from weakening one. The `no-new-suppressions` gate of the catalog refuses the other way out, the rule silenced in the code.
+The two gates files alone: an agent that edits `.gates.json` or `.gates.local.json` mid-turn changes the next turn, never its own, and the summary says so. The configuration of a tool, such as `tsconfig.json` or `eslint.config.js`, is read as it is when the gate runs, and nothing in the engine keeps the agent from weakening one. Two gates of the TypeScript catalog do: `lint-config` and `typecheck-config` compare the config ESLint and tsc end up with to a reference the repo commits, read as the turn started, so that an agent that writes the reference again approves nothing. The `no-new-suppressions` gate refuses the other way out, the rule silenced in the code.
 
 ## The whole check
 
