@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -46,6 +46,21 @@ afterEach(() => {
 
 function tool(code: string) {
   writeFileSync(join(root, "tool.mjs"), code);
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Whether the process is gone within that many milliseconds.
+async function goneWithin(pid: number, ms: number): Promise<boolean> {
+  for (let waited = 0; waited < ms && alive(pid); waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  return !alive(pid);
 }
 
 function pick({ file, args }: Command): string[] {
@@ -263,6 +278,27 @@ describe("check, compared with the turn start", () => {
     assert.equal(outcome.timedOut, true);
     assert.equal(failed(outcome), false);
     assert.match(outcome.output, /Out of time after 0\.2 s, so not judged/);
+  });
+
+  test("stops every process the command started when it runs out of time, not the command alone", async () => {
+    // A command that starts a process of its own and waits on it, as a helper that runs a test runner does.
+    tool(
+      [
+        'import { spawn } from "node:child_process";',
+        'import { writeFileSync } from "node:fs";',
+        'const started = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
+        'writeFileSync("started", String(started.pid));',
+        "setInterval(() => {}, 1000);",
+      ].join("\n"),
+    );
+    const outcome = await check(root, { ...COMPARED, compare: undefined, timeoutSeconds: 1 }, [], "abc", undefined);
+    assert.equal(outcome.timedOut, true);
+    const started = Number(readFileSync(join(root, "started"), "utf8"));
+    try {
+      assert.equal(await goneWithin(started, 2000), true);
+    } finally {
+      if (alive(started)) process.kill(started, "SIGKILL");
+    }
   });
 });
 

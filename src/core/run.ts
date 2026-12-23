@@ -1,4 +1,4 @@
-import { execFile, type ExecFileException } from "node:child_process";
+import { execFile, execFileSync, type ExecFileException } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { delimiter, isAbsolute, join, resolve, sep } from "node:path";
@@ -273,17 +273,16 @@ async function execute(root: string, gate: Gate, args: string[], cwd = root): Pr
     };
   }
   return new Promise((resolve) => {
-    execFile(
+    const child = execFile(
       command.file,
       [...command.args, ...args],
       {
         cwd,
-        // In whole milliseconds, as Node wants them: what is left of a shared time is not.
-        timeout: Math.ceil(gate.timeoutSeconds * 1000),
         maxBuffer: MAX_OUTPUT_MB * 1024 * 1024,
         env: { ...toolEnv(root, cwd), ...(gate.prompt?.replace ? { [PROMPT_REPLACED]: "1" } : {}) },
       },
       (error, stdout, stderr) => {
+        clearTimeout(timer);
         resolve({
           ok: !error,
           output: outputOf(root, gate, command, error, `${stdout}${stderr}`, cwd),
@@ -294,7 +293,46 @@ async function execute(root: string, gate: Gate, args: string[], cwd = root): Pr
         });
       },
     );
+    // Out of time, the command is stopped with every process it started: a helper waits on a tool of its own, which
+    // went on running without it. In whole milliseconds, as a timer wants them: what is left of a shared time is not.
+    const timer = setTimeout(
+      () => {
+        for (const pid of child.pid === undefined ? [] : startedBy(child.pid)) stop(pid);
+        child.kill();
+      },
+      Math.ceil(gate.timeoutSeconds * 1000),
+    );
   });
+}
+
+/** Every process the one given started, directly or not, where the machine has ps to list them. */
+function startedBy(pid: number): number[] {
+  let listed = "";
+  try {
+    listed = execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8" });
+  } catch {
+    return [];
+  }
+  const children = new Map<number, number[]>();
+  for (const line of listed.split("\n")) {
+    const [child = 0, parent = 0] = line.trim().split(/\s+/).map(Number);
+    if (child && parent) children.set(parent, [...(children.get(parent) ?? []), child]);
+  }
+  const found: number[] = [];
+  for (const todo = [pid]; todo.length;) {
+    const started = children.get(todo.pop() ?? 0) ?? [];
+    found.push(...started);
+    todo.push(...started);
+  }
+  return found;
+}
+
+function stop(pid: number): void {
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    // Already gone.
+  }
 }
 
 function outputOf(

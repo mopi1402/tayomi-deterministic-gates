@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Any branch, no tag: the commit of a release tag has already run on its branch, and runs again in Publish.
   push:
+    branches: ["**"]
   pull_request:
   # The publish workflow runs this one first, and publishes only when every check and every integration passes.
   workflow_call:
