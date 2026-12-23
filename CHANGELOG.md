@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.1
+
+### Fixed
+
+- A gate out of time stops every process its command started, not the command alone
+- A git command no longer waits for ever on a busy machine
+
 ## 0.15.0
 
 ### Added
