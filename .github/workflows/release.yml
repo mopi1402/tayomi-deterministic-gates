@@ -1,0 +1,85 @@
+name: Release
+
+# A GitHub release gets the engine built for each platform, and the list of the checksums of the builds, under the
+# names the launcher asks for. Between the publication and the end of the builds, a launcher finds no build.
+on:
+  release:
+    types: [published]
+
+# Read only by default: the job that attaches the builds alone asks for more.
+permissions:
+  contents: read
+
+jobs:
+  # The release must name the version the plugin holds, or the launcher would ask for builds that do not exist.
+  version:
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Each action is pinned to the commit of its release: a tag can be moved to other code, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag against the version
+        id: version
+        run: |
+          version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)"
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "The tag ${GITHUB_REF_NAME} is not v${version}."; exit 1; }
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { system: darwin, processor: arm64, runner: macos-26, target: aarch64-apple-darwin }
+          - { system: darwin, processor: x64, runner: macos-26-intel, target: x86_64-apple-darwin }
+          # The musl targets link statically: the build runs whatever the distribution.
+          - { system: linux, processor: x64, runner: ubuntu-26.04, target: x86_64-unknown-linux-musl }
+          - { system: linux, processor: arm64, runner: ubuntu-26.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.runner }}
+    env:
+      BUILD: deterministic-gates-${{ needs.version.outputs.version }}-${{ matrix.system }}-${{ matrix.processor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The version of Rust the CI builds the engine with: rustup comes with the runner, and installs it.
+      - name: Build
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --target "${{ matrix.target }}"
+          rustup default 1.96.0
+          cargo build --release --locked --manifest-path rust/Cargo.toml --target "${{ matrix.target }}"
+          cp "rust/target/${{ matrix.target }}/release/deterministic-gates" "$BUILD"
+
+      - name: Check the build is linked statically
+        if: matrix.system == 'linux'
+        run: |
+          if readelf --program-headers --dynamic "$BUILD" | grep -E 'INTERP|NEEDED'; then
+            echo "$BUILD needs a library of the system."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.BUILD }}
+          path: ${{ env.BUILD }}
+          if-no-files-found: error
+
+  attach:
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      # To attach files to the release, and nothing more.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+
+      - name: Attach the builds and the list of their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum deterministic-gates-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$GITHUB_REF_NAME" deterministic-gates-* SHA256SUMS

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.1
+
+### Changed
+
+- The engine is a Rust program, downloaded for the machine at the first session
+
 ## 0.15.1
 
 ### Fixed

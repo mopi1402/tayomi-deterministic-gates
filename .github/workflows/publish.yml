@@ -16,8 +16,10 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  # A version with a pre-release suffix, a beta, is not staged on npm: the tag is checked against the version below.
   publish:
     needs: ci
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: read
