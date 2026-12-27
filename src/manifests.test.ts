@@ -46,6 +46,19 @@ describe("the manifests", () => {
     for (const file of files) assert.ok(existsSync(join(ROOT, file)), `${file} does not exist`);
   });
 
+  test("start the launcher in every hook, with the words the engine takes", () => {
+    const commands = HOOKS.flatMap((file) =>
+      [...readFileSync(join(ROOT, file), "utf8").matchAll(/"command": (".*"),?\n/g)].map(
+        (match) => JSON.parse(match[1] ?? "") as string,
+      ),
+    );
+    const launcher = 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh" ';
+    assert.deepEqual(
+      commands.map((command) => (command.startsWith(launcher) ? command.slice(launcher.length) : command)),
+      ["hook session-start", "hook turn-start", "hook check", "hook session-end", "display"],
+    );
+  });
+
   test("add the Claude Code hooks through the Claude Code manifest alone", () => {
     assert.equal((readJson(".claude-plugin/plugin.json") as { hooks?: unknown }).hooks, "./hooks/claude.json");
     assert.equal((readJson(".codex-plugin/plugin.json") as { hooks?: unknown }).hooks, undefined);

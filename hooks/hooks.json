@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/cli.ts\" hook session-start",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-start",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/cli.ts\" hook turn-start",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook turn-start",
             "timeout": 60
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/cli.ts\" hook check",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook check",
             "timeout": 300
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/cli.ts\" hook session-end",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-end",
             "timeout": 3
           }
         ]
