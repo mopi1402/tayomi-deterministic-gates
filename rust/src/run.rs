@@ -2,6 +2,7 @@ use crate::config::{DIRS, ENGINE_PREFIX, FILES, Gate, TURN};
 use crate::js::{Res, exists, join, read_json_file, regex, resolve, strip_vt, test, trim};
 use crate::projects::Project;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::ffi::CString;
 use std::io::Read;
 use std::process::{Command as Process, Stdio};
@@ -138,6 +139,8 @@ pub struct Command {
     pub file: String,
     pub args: Vec<String>,
     pub missing: String,
+    /** A helper of the engine that runs on Node: it does nothing on one before 24.2. */
+    pub helper: bool,
 }
 
 // A script runs on the interpreter of its extension.
@@ -186,44 +189,88 @@ pub fn command_of(root: &str, name: &str, dir: &str) -> Res<Command> {
         // A helper this program runs itself needs nothing installed: the gates of a repo with no Node name it.
         if let Some((_, helper)) = crate::helpers::BUILT_IN.iter().find(|(path, _)| *path == script) {
             let args = vec!["helper".to_string(), helper.to_string()];
-            return Ok(Command { file: program()?, args, missing: String::new() });
+            return Ok(Command { file: program()?, args, missing: String::new(), helper: false });
         }
         // The helpers of the engine are scripts, where the engine itself is a program: only they need Node.
         let node = repo_node(root, dir);
         let missing = format!("{node} is not installed, and {name} needs it.");
-        return Ok(Command { file: node, args: vec![engine_script(script)], missing });
+        return Ok(Command { file: node, args: vec![engine_script(script)], missing, helper: true });
     }
     if let Some(interpreter) = interpreter_of(root, dir, name) {
         let missing = format!("{interpreter} is not installed, and {name} needs it.");
-        return Ok(Command { file: interpreter, args: vec![resolve(&[root, name])], missing });
+        return Ok(Command { file: interpreter, args: vec![resolve(&[root, name])], missing, helper: false });
     }
     for home in homes(root, dir) {
         if let Some(script) = package_script(home, name)? {
-            return Ok(Command { file: repo_node(root, dir), args: vec![script], missing: String::new() });
+            return Ok(Command { file: repo_node(root, dir), args: vec![script], missing: String::new(), helper: false });
         }
     }
     if name.contains('/') {
-        return Ok(Command { file: resolve(&[root, name]), args: Vec::new(), missing: format!("{name} does not exist.") });
+        let missing = format!("{name} does not exist.");
+        return Ok(Command { file: resolve(&[root, name]), args: Vec::new(), missing, helper: false });
     }
     Ok(Command {
         file: name.to_string(),
         args: Vec::new(),
         missing: format!("{name} is not installed: it is neither a package of node_modules nor a program on the PATH."),
+        helper: false,
     })
 }
 
-// A program by its path, or by its name on the PATH, that the system would execute.
-fn executable(file: &str, path: &str) -> bool {
+// A program by its path, or by its name on the PATH, where the system would execute it.
+fn found(file: &str, path: &str) -> Option<String> {
     let candidates: Vec<String> =
         if file.starts_with('/') { vec![file.to_string()] } else { path.split(':').map(|dir| join(&[dir, file])).collect() };
-    candidates.iter().any(|candidate| {
+    candidates.into_iter().find(|candidate| {
         CString::new(candidate.as_str()).is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::X_OK) } == 0)
     })
 }
 
+fn executable(file: &str, path: &str) -> bool {
+    found(file, path).is_some()
+}
+
+/** The Node the helpers of the engine need: they run on import.meta.main, which came with it. */
+const HELPER_NODE: (u32, u32) = (24, 2);
+
+/** What each Node asked said, by its path: a check asks one once, whatever the count of its gates that run a helper. */
+static NODE_VERSIONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
+
+/** The version a Node says it is, without the v it starts with, or nothing when it cannot be asked. */
+fn node_version(node: &str, path: &str) -> Option<String> {
+    let node = found(node, path)?;
+    // Held while the Node answers: the gates of a check run at once, and the others wait for what the first is told.
+    let mut versions = NODE_VERSIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let asked = versions.get_or_insert_default().entry(node).or_insert_with_key(|node| {
+        let asked = Process::new(node).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output();
+        let said = String::from_utf8_lossy(&asked.ok()?.stdout).trim().to_string();
+        Some(said.strip_prefix('v').unwrap_or(&said).to_string())
+    });
+    asked.clone()
+}
+
+/**
+ * Why a helper of the engine cannot run on the Node it would run on, or nothing when it can: before 24.2, it does
+ * nothing and exits with 0, a green that judged nothing. A script of the repo is not asked: it runs on any Node.
+ */
+fn old_node(name: &str, command: &Command, path: &str) -> Option<String> {
+    if !command.helper {
+        return None;
+    }
+    let version = node_version(&command.file, path)?;
+    let mut numbers = version.split('.').map(|number| number.parse::<u32>().ok());
+    let found = (numbers.next()??, numbers.next()??);
+    let (major, minor) = HELPER_NODE;
+    (found < HELPER_NODE).then(|| format!("{name} needs Node {major}.{minor} or later, {} is {version}.", command.file))
+}
+
 fn missing_program(root: &str, name: &str, dir: &str) -> Option<String> {
     let command = command_of(root, name, dir).ok()?;
-    (!command.missing.is_empty() && !executable(&command.file, &path_of(root, dir))).then_some(command.missing)
+    let path = path_of(root, dir);
+    if !command.missing.is_empty() && !executable(&command.file, &path) {
+        return Some(command.missing);
+    }
+    old_node(name, &command, &path)
 }
 
 /**
@@ -382,6 +429,9 @@ fn execute(root: &str, gate: &Gate, timeout_seconds: f64, args: &[String], cwd: 
         Ok(command) => command,
         Err(error) => return cannot_start(error),
     };
+    if let Some(why) = old_node(name, &command, &path_of(root, cwd)) {
+        return cannot_start(why);
+    }
     let mut process = Process::new(&command.file);
     process.args(&command.args).args(args).current_dir(cwd);
     process.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());

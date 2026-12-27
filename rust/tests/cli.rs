@@ -1,5 +1,5 @@
 // The port of src/cli.test.ts, one test for one, played on the program itself. Its last test, on a Node before 24.2,
-// has no twin here: the program has no Node under it to be too old.
+// has no twin here: the program has no Node under it to be too old. The Node of a helper is asked in old_node.rs.
 mod common;
 use common::*;
 
