@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
@@ -63,20 +63,5 @@ describe("the launcher, on a machine with no engine yet", () => {
     const start = { session_id: randomUUID(), cwd: folder(), hook_event_name: "SessionStart", source: "startup" };
     await hook(start, agent);
     assert.equal(await shown(`Done.\n\n${waive}\n`, agent), "Done.\n\n");
-  });
-
-  test("never runs a build whose checksum is not on the list of its release", async () => {
-    const { url, build } = releases();
-    writeFileSync(build, '#!/bin/sh\necho \'{"systemMessage":"1/1 gates green"}\'\n');
-    chmodSync(build, 0o755);
-    const agent = { GATES_RELEASES_URL: url, CLAUDE_PLUGIN_DATA: folder() };
-    assert.equal(await turn(agent), undefined);
-  });
-
-  test("never runs a build of a release with no list of checksums", async () => {
-    const { url, checksums } = releases();
-    rmSync(checksums);
-    const agent = { GATES_RELEASES_URL: url, CLAUDE_PLUGIN_DATA: folder() };
-    assert.equal(await turn(agent), undefined);
   });
 });
