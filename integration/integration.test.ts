@@ -17,11 +17,11 @@ import { basename, delimiter, join } from "node:path";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { CATALOG_DIR, type Entry, readCatalogs } from "../src/catalog/catalog.ts";
-import { handleHook } from "../src/hook/hook.ts";
+import { hook } from "./hook-command.ts";
 
-// Each sample project is checked with the gates of its catalog, by this engine as it is in this folder: the test
-// plays the agent, with the events Claude Code and Codex send. A clean change passes every gate, and each gate
-// catches the fault written for it. A sample never depends on the engine.
+// Each sample project is checked with the gates of its catalog, by the plugin as it is in this folder: the test
+// plays the agent, with the events Claude Code and Codex send, each to the command its hook declares. A clean change
+// passes every gate, and each gate catches the fault written for it. A sample never depends on the engine.
 
 type Edits = Record<string, string>;
 
@@ -454,19 +454,20 @@ function project(technology: string, entries: Pick<Entry, "definition">[], start
   );
   execFileSync("git", ["init", "--quiet"], { cwd: root });
   const session = `integration-${randomUUID()}`;
-  const event = (name: string, fields: object) =>
-    JSON.stringify({ session_id: session, cwd: root, hook_event_name: name, ...fields });
+  const send = (name: string, fields: object) =>
+    hook({ session_id: session, cwd: root, hook_event_name: name, ...fields });
   return {
     root,
-    prompt: () => handleHook("turn-start", event("UserPromptSubmit", { prompt: "hi" })),
+    start: () => send("SessionStart", { source: "startup" }),
+    prompt: () => send("UserPromptSubmit", { prompt: "hi" }),
     edit: (edits: Edits, deletes: string[] = []) => {
       for (const [file, text] of Object.entries(edits)) writeFileSync(join(root, file), text);
       for (const file of deletes) rmSync(join(root, file));
     },
-    stop: (retry = false) => handleHook("check", event("Stop", { stop_hook_active: retry })),
+    stop: (retry = false) => send("Stop", { stop_hook_active: retry }),
     // The session ends, which stops the watches it started.
     remove: async () => {
-      await handleHook("session-end", event("SessionEnd", { reason: "other" }));
+      await send("SessionEnd", { reason: "other" });
       rmSync(root, { recursive: true, force: true });
     },
   };
@@ -476,6 +477,7 @@ function project(technology: string, entries: Pick<Entry, "definition">[], start
 async function turn(technology: string, entries: Entry[], { edits, before, start, deletes }: Changes) {
   const agent = project(technology, entries, start);
   try {
+    assert.equal(await agent.start(), undefined, "the session starts");
     if (before !== undefined) {
       await agent.prompt();
       agent.edit(before);
@@ -641,6 +643,7 @@ describe("a repo of several packages, with no node_modules at its root", { concu
   async function turnIn(edits: Edits) {
     const agent = project("typescript-packages", [typecheck]);
     try {
+      await agent.start();
       const asked = await agent.prompt();
       agent.edit(edits);
       const output = await agent.stop();
@@ -693,6 +696,7 @@ describe("the settings of a repo", () => {
       { prompts: { sendBack: "Never edit src/gen." } },
     );
     try {
+      await agent.start();
       await agent.prompt();
       agent.edit({ "src/add.ts": "// eslint-disable-next-line no-unused-vars\nexport const add = 1;\n" });
       const first = (await agent.stop())?.reason ?? "";
@@ -729,6 +733,7 @@ describe("a turn that checks out another branch", () => {
       git("commit", "--quiet", "-m", "feature");
       git("checkout", "--quiet", "main");
 
+      await agent.start();
       await agent.prompt();
       git("checkout", "--quiet", "feature");
       const alone = await agent.stop();
