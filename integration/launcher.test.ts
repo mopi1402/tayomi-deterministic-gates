@@ -6,13 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { folder, hook, releases, shown } from "./hook-command.ts";
+import { type Agent, folder, hook, releases, shown } from "./hook-command.ts";
 
 // The launcher every hook starts, on a machine that never held the engine: the data folder the agent gives is empty,
 // and the releases are a folder of this machine. Only what a hook answers is read: an engine that answers the stop of
 // a turn is an engine the prompt before it brought, since a stop never downloads.
-
-type Agent = Record<string, string>;
 
 const GATES = JSON.stringify({
   gates: [{ name: "always", severity: "error", files: "\\.txt$", run: ["true"] }],

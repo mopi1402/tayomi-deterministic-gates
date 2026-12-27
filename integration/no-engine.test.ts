@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -15,13 +17,11 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { type Answer, folder, hook, releases, shown } from "./hook-command.ts";
+import { type Agent, type AgentWithData, type Answer, folder, hook, releases, shown, timeOf } from "./hook-command.ts";
 
 // A hook on a machine that cannot have the engine: it blocks nothing, and never passes for green. The owner reads,
 // in the answer of the hook, the line a broken engine prints: that the gates did not run, and why. Each case goes
 // through the command the hooks declare, with the releases as a folder of this machine.
-
-type Agent = Record<string, string>;
 
 /** The line a broken engine prints to the owner, for that reason, and nothing else: nothing is blocked. */
 function couldNotRun(reason: string): Answer {
@@ -43,12 +43,12 @@ const REFUSED = "the downloaded engine is not the expected file, and was deleted
 const REPLY = 'Done.\n\n[deterministic-gates:lint]: waive "the rule contradicts the task"\n';
 
 /** An agent with an empty data folder, told to find the releases in that folder. */
-function agentOf(url: string): Agent & { CLAUDE_PLUGIN_DATA: string } {
+function agentOf(url: string): AgentWithData {
   return { GATES_RELEASES_URL: url, CLAUDE_PLUGIN_DATA: folder() };
 }
 
 /** The agent whose releases hold that file in place of the build, and the build is still the one on the list. */
-function withInPlaceOfTheBuild(content: string): Agent & { CLAUDE_PLUGIN_DATA: string } {
+function withInPlaceOfTheBuild(content: string): AgentWithData {
   const { url, build } = releases();
   writeFileSync(build, content);
   chmodSync(build, 0o755);
@@ -56,7 +56,7 @@ function withInPlaceOfTheBuild(content: string): Agent & { CLAUDE_PLUGIN_DATA: s
 }
 
 /** A prompt is told the file was refused, the stop after it runs no engine, and nothing of the file is kept. */
-async function refuses(agent: Agent & { CLAUDE_PLUGIN_DATA: string }): Promise<void> {
+async function refuses(agent: AgentWithData): Promise<void> {
   const send = session(agent);
   assert.deepEqual(await send("UserPromptSubmit", { prompt: "hi" }), couldNotRun(REFUSED));
   assert.deepEqual(await send("Stop", { stop_hook_active: false }), couldNotRun(NOT_DOWNLOADED));
@@ -71,26 +71,43 @@ function command(name: string, script: string): string {
   return bin;
 }
 
-/** A path with the commands of the system, less that one. */
-function pathWithout(name: string): string {
+/** A path with the commands of the system, less those. */
+function pathWithout(...names: string[]): string {
   const bin = folder();
   for (const dir of ["/usr/bin", "/bin"]) {
     for (const entry of readdirSync(dir)) {
-      if (entry !== name && !existsSync(join(bin, entry))) symlinkSync(join(dir, entry), join(bin, entry));
+      if (!names.includes(entry) && !existsSync(join(bin, entry))) symlinkSync(join(dir, entry), join(bin, entry));
     }
   }
   return bin;
 }
 
-/** The seconds the hooks give the command of that event. */
-function timeOf(name: string): number {
-  const file = join(import.meta.dirname, "..", "hooks", "hooks.json");
-  const { hooks } = JSON.parse(readFileSync(file, "utf8")) as {
-    hooks: Record<string, [{ hooks: [{ timeout: number }] }]>;
+/** A plugin folder that holds the launcher, and a manifest with that content. */
+function pluginWith(manifest: string): string {
+  const plugin = folder();
+  mkdirSync(join(plugin, "hooks"));
+  copyFileSync(join(import.meta.dirname, "..", "hooks", "launcher.sh"), join(plugin, "hooks", "launcher.sh"));
+  writeFileSync(join(plugin, "package.json"), manifest);
+  return plugin;
+}
+
+/** A `curl` that downloads nothing, and writes down the words it is given, one call a line, in the file given back. */
+function curlThatWritesDownItsWords(): { bin: string; calls: () => string[][] } {
+  const written = join(folder(), "calls");
+  const script = `echo "$*" >>"${written}"\nfor word; do [ "$previous" = -o ] && : >"$word"; previous=$word; done`;
+  return {
+    bin: command("curl", script),
+    calls: () =>
+      readFileSync(written, "utf8")
+        .split("\n")
+        .filter((call) => call !== "")
+        .map((call) => call.split(" ")),
   };
-  const [group] = hooks[name] ?? [];
-  assert.ok(group !== undefined, `the hooks declare ${name}`);
-  return group.hooks[0].timeout;
+}
+
+/** The seconds a call of `curl` gives that limit. */
+function limit(call: string[], option: string): number {
+  return Number(call[call.indexOf(option) + 1]);
 }
 
 /** Releases on this machine alone that give the list of checksums, then never answer for a build. */
@@ -162,6 +179,28 @@ describe("a hook with no engine", () => {
     assert.equal(await shown(REPLY, agent), undefined);
   });
 
+  test("names the checksum tool when there is none, and downloads nothing", async () => {
+    const agent = { ...agentOf(releases().url), PATH: pathWithout("sha256sum", "shasum") };
+    const send = session(agent);
+    const noTool = couldNotRun("sha256sum or shasum is needed to check the engine, and neither is installed.");
+    assert.deepEqual(await send("UserPromptSubmit", { prompt: "hi" }), noTool);
+    assert.deepEqual(await send("Stop", { stop_hook_active: false }), noTool);
+    assert.equal(await send("SessionEnd", { reason: "other" }), undefined);
+    assert.equal(await shown(REPLY, agent), undefined);
+    assert.deepEqual(readdirSync(agent.CLAUDE_PLUGIN_DATA), [], "no download was tried");
+  });
+
+  test("says the version of the plugin could not be read, in a plugin whose manifest gives none", async () => {
+    const agent = { ...agentOf(releases().url), CLAUDE_PLUGIN_ROOT: pluginWith("{}\n") };
+    const send = session(agent);
+    const noVersion = couldNotRun("the version of the plugin could not be read in its package.json.");
+    assert.deepEqual(await send("SessionStart", { source: "startup" }), noVersion);
+    assert.deepEqual(await send("UserPromptSubmit", { prompt: "hi" }), noVersion);
+    assert.deepEqual(await send("Stop", { stop_hook_active: false }), noVersion);
+    assert.equal(await send("SessionEnd", { reason: "other" }), undefined);
+    assert.equal(await shown(REPLY, agent), undefined);
+  });
+
   test("downloads nothing at a stop, a session end and a display, which print nothing but for the stop", async () => {
     const agent = agentOf(releases().url);
     const send = session(agent);
@@ -178,6 +217,35 @@ describe("a hook with no engine", () => {
       const before = Date.now();
       assert.deepEqual(await send("SessionStart", { source: "startup" }), couldNotRun(NOT_DOWNLOADED));
       assert.ok((Date.now() - before) / 1000 < timeOf("SessionStart"), "the hook answers within its time");
+    } finally {
+      close();
+    }
+  });
+
+  test("leaves a third of the time of its hook after a whole download, and waits little for a connection", async () => {
+    for (const name of ["SessionStart", "UserPromptSubmit"]) {
+      const { bin, calls } = curlThatWritesDownItsWords();
+      const agent = { ...agentOf(releases().url), PATH: `${bin}:${process.env.PATH ?? ""}` };
+      await session(agent)(name);
+      const files = calls();
+      assert.equal(files.length, 2, `${name} asks for the list and for the build`);
+      const whole = files.reduce((seconds, call) => seconds + limit(call, "--max-time"), 0);
+      assert.ok(whole <= (timeOf(name) * 2) / 3, `${name} downloads for ${whole} s of ${timeOf(name)} s`);
+      for (const call of files) assert.ok(limit(call, "--connect-timeout") <= 3, `${name} waits to connect`);
+    }
+  });
+
+  test("leaves nothing in the data folder when it is ended during a download", async () => {
+    const { url, close } = await releasesThatNeverSendABuild();
+    try {
+      const agent = { ...agentOf(url), NO_PROXY: "127.0.0.1" };
+      const ended = new AbortController();
+      const event = { session_id: randomUUID(), cwd: folder(), hook_event_name: "UserPromptSubmit", prompt: "hi" };
+      const answer = hook(event, agent, ended.signal).catch(() => undefined);
+      while (readdirSync(agent.CLAUDE_PLUGIN_DATA).length === 0) await new Promise((wait) => setTimeout(wait, 20));
+      ended.abort();
+      await answer;
+      assert.deepEqual(readdirSync(agent.CLAUDE_PLUGIN_DATA), [], "the files of the download are removed");
     } finally {
       close();
     }

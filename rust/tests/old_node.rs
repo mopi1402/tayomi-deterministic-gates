@@ -29,26 +29,26 @@ fn logged(dir: &str) -> Vec<String> {
 }
 
 /// A folder with a `node` of the version given, in front of the PATH until it is dropped. The test holds serial().
-struct Front {
+struct PathFront {
     dir: String,
     path: String,
 }
 
-fn node_in_front(version: &str) -> Front {
+fn node_in_front(version: &str) -> PathFront {
     let front = in_front();
     fake_node(&front.dir, version);
     front
 }
 
 /// An empty folder in front of the PATH until it is dropped.
-fn in_front() -> Front {
+fn in_front() -> PathFront {
     let dir = temp_dir("gates-node-");
     let path = std::env::var("PATH").unwrap_or_default();
     unsafe { std::env::set_var("PATH", format!("{dir}:{path}")) };
-    Front { dir, path }
+    PathFront { dir, path }
 }
 
-impl Drop for Front {
+impl Drop for PathFront {
     fn drop(&mut self) {
         unsafe { std::env::set_var("PATH", &self.path) };
         remove(&self.dir);
@@ -61,6 +61,19 @@ fn start(turn: &Turn) -> Vec<String> {
 
 fn check(turn: &Turn) -> CheckedTurn {
     check_turn(&turn.session, &turn.repo).expect("the turn is checked")
+}
+
+fn all(turn: &Turn) -> CheckedTurn {
+    check_all(&turn.repo, None).expect("the repo is checked")
+}
+
+/// Each gate that ran: whether it is green, whether it broke, and what it said.
+fn told(checked: &CheckedTurn) -> Vec<(bool, bool, String)> {
+    checked.outcomes.iter().map(|outcome| (outcome.ok, outcome.broken, outcome.output.clone())).collect()
+}
+
+fn ran(front: &PathFront) -> usize {
+    logged(&front.dir).iter().filter(|line| line.starts_with("ran")).count()
 }
 
 fn old(node: &str, version: &str) -> String {
@@ -80,19 +93,6 @@ fn a_gate_that_runs_a_helper_is_named_as_the_turn_starts_and_not_run_at_the_stop
     let note = checked.note.as_deref().unwrap_or_default();
     assert!(note.contains(&format!("clones not run: {}", old("node", "24.1.0"))), "{note}");
     assert_eq!(ran(&front), 0);
-}
-
-fn all(turn: &Turn) -> CheckedTurn {
-    check_all(&turn.repo, None).expect("the repo is checked")
-}
-
-/// Each gate that ran: whether it is green, whether it broke, and what it said.
-fn told(checked: &CheckedTurn) -> Vec<(bool, bool, String)> {
-    checked.outcomes.iter().map(|outcome| (outcome.ok, outcome.broken, outcome.output.clone())).collect()
-}
-
-fn ran(front: &Front) -> usize {
-    logged(&front.dir).iter().filter(|line| line.starts_with("ran")).count()
 }
 
 #[test]

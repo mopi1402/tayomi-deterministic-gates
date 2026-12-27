@@ -5,12 +5,6 @@
 # from the release of the version, and keeps it only once its checksum is found on the list of that release.
 # A hook that cannot have the engine blocks nothing: it exits with 0, and says why the gates did not run.
 
-plugin=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd) || exit 0
-
-# The version of the plugin, from the manifest the others are kept in step with.
-version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$plugin/package.json")
-[ -n "$version" ] || exit 0
-
 # What the launcher was started for: a hook and its event, or the display of a reply.
 started="$1 $2"
 
@@ -25,6 +19,12 @@ without_engine() {
   esac
   exit 0
 }
+
+# The version of the plugin, from the manifest the others are kept in step with.
+no_version="the version of the plugin could not be read in its package.json."
+plugin=$(CDPATH='' cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || without_engine "$no_version"
+version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$plugin/package.json" 2>/dev/null)
+[ -n "$version" ] || without_engine "$no_version"
 
 machine="$(uname -s) $(uname -m)"
 no_build="there is no engine for this platform ($machine)."
@@ -49,31 +49,41 @@ engine=$data/$build
 
 if [ ! -x "$engine" ]; then
   command -v curl >/dev/null 2>&1 || without_engine "curl is needed to download the engine, and is not installed."
+  if command -v sha256sum >/dev/null 2>&1; then
+    checksum() { sha256sum "$1"; }
+  elif command -v shasum >/dev/null 2>&1; then
+    checksum() { shasum -a 256 "$1"; }
+  else
+    without_engine "sha256sum or shasum is needed to check the engine, and neither is installed."
+  fi
   not_downloaded="the engine could not be downloaded. The next prompt tries again."
 
-  # The time a download has, for each of its two files, below the time the hook has. Any other hook never downloads:
-  # it answers at once.
+  # The time each of the two files of a download has: little for the list of checksums, which is a few hundred
+  # bytes, and more for the build. Both together stay well below the time the hook has: 6 s of the 10 s of a session
+  # start, 35 s of the 60 s of a prompt. Any other hook never downloads: it answers at once.
   case $started in
-    "hook session-start") limit=4 ;;
-    "hook turn-start") limit=25 ;;
+    "hook session-start") list_limit=2 build_limit=4 ;;
+    "hook turn-start") list_limit=5 build_limit=30 ;;
     *) without_engine "$not_downloaded" ;;
   esac
+  # The time a server has to accept a connection: a network that answers nothing is given up after 3 s, not after the whole time of a file.
+  connect_limit=3
   release=${GATES_RELEASES_URL:-https://github.com/mopi1402/tayomi-deterministic-gates/releases/download}/v$version
 
   # A name of its own for each launcher: two hooks at once never write the same file.
   mkdir -p "$data" 2>/dev/null || without_engine "$not_downloaded"
   downloaded=$engine.$$
   list=$engine.$checksums.$$
-  if command -v sha256sum >/dev/null 2>&1; then
-    checksum() { sha256sum "$1"; }
-  else
-    checksum() { shasum -a 256 "$1"; }
-  fi
+
+  # Whatever ends the launcher, a signal of the agent too, its two files do not stay in the data folder.
+  trap 'rm -f "$downloaded" "$list"' EXIT
+  trap 'exit 0' HUP INT TERM
+  download() { curl -fsSL --connect-timeout "$connect_limit" --max-time "$1" -o "$2" "$3" 2>/dev/null; }
 
   # Kept only when the checksum of the file is the one the list gives for the build. Any other file is refused.
   refused=
-  if curl -fsSL --max-time "$limit" -o "$list" "$release/$checksums" 2>/dev/null &&
-    curl -fsSL --max-time "$limit" -o "$downloaded" "$release/$build" 2>/dev/null; then
+  if download "$list_limit" "$list" "$release/$checksums" &&
+    download "$build_limit" "$downloaded" "$release/$build"; then
     if found=$(checksum "$downloaded" 2>/dev/null) &&
       expected=$(awk -v build="$build" '$2 == build || $2 == "*" build { print $1 }' "$list") &&
       [ -n "$expected" ] && [ "${found%% *}" = "$expected" ] &&

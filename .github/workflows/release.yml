@@ -82,4 +82,4 @@ jobs:
         run: |
           sha256sum deterministic-gates-* > SHA256SUMS
           cat SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" deterministic-gates-* SHA256SUMS
+          gh release upload --clobber "$GITHUB_REF_NAME" deterministic-gates-* SHA256SUMS
