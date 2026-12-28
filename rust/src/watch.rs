@@ -1,6 +1,6 @@
 use crate::config::{Gate, Watch};
 use crate::js::{Res, changed_at, exists, join, now_ms, random_hex, regex, sha16, test, tmpdir, trim_end, unique, word_chars};
-use crate::run::{ENGINE_VERSION, Outcome, added_lines, cleaned, command_of, tool_env};
+use crate::run::{engine_version, Outcome, added_lines, cleaned, command_of, tool_env};
 use crate::snapshot::list_files;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -73,7 +73,7 @@ fn watches_of(root: &str, gate: &Gate) -> String {
  * engine version, since a helper of the engine may print its cycles otherwise from one version to the next.
  */
 fn folder_of(root: &str, gate: &Gate) -> String {
-    join(&[&tmpdir(), &format!("{}{ENGINE_VERSION}", watches_of(root, gate))])
+    join(&[&tmpdir(), &format!("{}{}", watches_of(root, gate), engine_version().unwrap_or_default())])
 }
 
 // A file per session that uses the watch: two hooks at once each write their own, and neither loses the other's.
@@ -171,8 +171,9 @@ pub fn start_watch(session: &str, root: &str, gate: &Gate, watch: &Watch) -> Res
 fn leave_other_versions(session: &str, root: &str, gate: &Gate) {
     let tmp = tmpdir();
     let prefix = watches_of(root, gate);
+    let own = format!("{prefix}{}", engine_version().unwrap_or_default());
     for entry in read_dir(&tmp) {
-        if entry.starts_with(&prefix) && entry != format!("{prefix}{ENGINE_VERSION}") {
+        if entry.starts_with(&prefix) && entry != own {
             leave(&join(&[&tmp, &entry]), session);
         }
     }

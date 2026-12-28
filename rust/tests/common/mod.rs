@@ -458,3 +458,31 @@ impl OtherWatch {
         remove(&self.folder);
     }
 }
+
+/// A plugin of its own in a temporary folder, which the engine takes for the one it is in until this goes: its
+/// `package.json` gives that version, or none. The test holds serial().
+pub struct Plugin {
+    pub folder: String,
+}
+
+pub fn plugin_at(version: Option<&str>) -> Plugin {
+    let plugin = Plugin { folder: temp_dir("gates-plugin-") };
+    plugin.version(version);
+    unsafe { std::env::set_var("GATES_ENGINE_DIR", &plugin.folder) };
+    plugin
+}
+
+impl Plugin {
+    /// The plugin as an update leaves it: the same folder, another version.
+    pub fn version(&self, version: Option<&str>) {
+        let manifest = version.map_or(json!({ "name": "plugin" }), |version| json!({ "name": "plugin", "version": version }));
+        write_file(&self.folder, "package.json", &manifest.to_string());
+    }
+}
+
+impl Drop for Plugin {
+    fn drop(&mut self) {
+        unsafe { std::env::remove_var("GATES_ENGINE_DIR") };
+        remove(&self.folder);
+    }
+}

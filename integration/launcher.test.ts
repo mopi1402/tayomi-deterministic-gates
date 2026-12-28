@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { type Agent, folder, hook, releases, shown } from "./hook-command.ts";
+import { type Agent, type Answer, BUILD, folder, hook, installed, shown } from "./hook-command.ts";
 
-// The launcher every hook starts, on a machine that never held the engine: the data folder the agent gives is empty,
-// and the releases are a folder of this machine. Only what a hook answers is read: an engine that answers the stop of
-// a turn is an engine the prompt before it brought, since a stop never downloads.
+// The launcher every hook starts, in a plugin as an agent installs it: the builds are files of the plugin, so a hook
+// answers on a machine with no network, no download tool and no data folder. Only what a hook answers is read.
 
 const GATES = JSON.stringify({
   gates: [{ name: "always", severity: "error", files: "\\.txt$", run: ["true"] }],
@@ -31,35 +29,85 @@ async function turn(agent: Agent): Promise<string | undefined> {
   return answer && stripVTControlCharacters(answer.systemMessage);
 }
 
-/** The first prompt brings the engine, and a turn after the releases are gone still has it. */
-async function keepsTheEngine(dataFolder: (dir: string) => Agent): Promise<void> {
-  const { url } = releases();
-  const agent = { GATES_RELEASES_URL: url, ...dataFolder(folder()) };
-  assert.match((await turn(agent)) ?? "", /1\/1 gates green/, "the first turn is checked");
-  rmSync(fileURLToPath(url), { recursive: true });
-  assert.match((await turn(agent)) ?? "", /1\/1 gates green/, "the second turn is checked, with no releases");
+/** A path with the commands of the system, less those. */
+function pathWithout(...names: string[]): string {
+  const bin = folder();
+  // Linked by name, never by asking whether the link exists: a link of the system that points to nothing, as a Linux
+  // has some, does not exist to that question, and the second folder would write it again.
+  const linked = new Set(names);
+  for (const dir of ["/usr/bin", "/bin"]) {
+    for (const entry of readdirSync(dir)) {
+      if (linked.has(entry)) continue;
+      linked.add(entry);
+      symlinkSync(join(dir, entry), join(bin, entry));
+    }
+  }
+  return bin;
 }
 
-describe("the launcher, on a machine with no engine yet", () => {
-  test("downloads the engine at the first prompt, and keeps it in the data folder Claude Code gives", async () => {
-    await keepsTheEngine((dir) => ({ CLAUDE_PLUGIN_DATA: dir }));
+/** One prompt of a session of its own, and what the hook answers. */
+function prompt(agent: Agent): Promise<Answer | undefined> {
+  return hook({ session_id: randomUUID(), cwd: folder(), hook_event_name: "UserPromptSubmit", prompt: "hi" }, agent);
+}
+
+const NO_VERSION = /could not run: the version of the plugin could not be read/;
+
+describe("the link to the engine of this machine", () => {
+  for (const data of ["CLAUDE_PLUGIN_DATA", "PLUGIN_DATA"]) {
+    test(`is left in ${data} by the first hook, and starts the engine with the launcher taken away`, async () => {
+      const plugin = installed();
+      const agent = { CLAUDE_PLUGIN_ROOT: plugin, [data]: folder() };
+      assert.match((await turn(agent)) ?? "", /1\/1 gates green/, "the first turn is checked");
+      assert.deepEqual(readdirSync(agent[data] ?? ""), ["current"]);
+      rmSync(join(plugin, "hooks", "launcher.sh"));
+      assert.match((await turn(agent)) ?? "", /1\/1 gates green/, "the second turn is checked, with no launcher");
+      assert.deepEqual(readdirSync(join(plugin, "engine")), [BUILD], "nothing is written in the plugin");
+    });
+  }
+
+  test("is left anew when it names a file that is gone or cannot be started", async () => {
+    const plugin = installed();
+    const agent = { CLAUDE_PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_DATA: folder() };
+    const link = join(agent.CLAUDE_PLUGIN_DATA, "current");
+    const notStarted = join(folder(), "build");
+    writeFileSync(notStarted, "not a program\n");
+    for (const named of [join(folder(), "gone"), notStarted]) {
+      rmSync(link, { force: true });
+      symlinkSync(named, link);
+      assert.match((await turn(agent)) ?? "", /1\/1 gates green/);
+      assert.equal(realpathSync(link), realpathSync(join(plugin, "engine", BUILD)));
+    }
   });
 
-  test("keeps it in the data folder Codex gives", async () => {
-    await keepsTheEngine((dir) => ({ PLUGIN_DATA: dir }));
+  test("is answered by the plugin the agent names when it names the build of another, and names its build after", async () => {
+    const before = installed();
+    const inUse = installed("{}\n");
+    const data = folder();
+    assert.equal(await prompt({ CLAUDE_PLUGIN_ROOT: before, CLAUDE_PLUGIN_DATA: data }), undefined);
+    assert.equal(realpathSync(join(data, "current")), realpathSync(join(before, "engine", BUILD)));
+    const answer = await prompt({ CLAUDE_PLUGIN_ROOT: inUse, CLAUDE_PLUGIN_DATA: data });
+    assert.match(answer?.systemMessage ?? "", NO_VERSION, "the plugin in use answers: its manifest gives no version");
+    assert.equal(realpathSync(join(data, "current")), realpathSync(join(inUse, "engine", BUILD)));
   });
 
-  test("keeps it in the cache of the user, given no data folder", async () => {
-    await keepsTheEngine((dir) => ({ HOME: dir }));
+  test("is not needed: every hook answers with a data folder that cannot be written, and leaves nothing", async () => {
+    const data = folder();
+    chmodSync(data, 0o555);
+    const agent = { CLAUDE_PLUGIN_ROOT: installed(), CLAUDE_PLUGIN_DATA: data };
+    assert.match((await turn(agent)) ?? "", /1\/1 gates green/);
+    assert.match((await turn(agent)) ?? "", /1\/1 gates green/);
+    assert.deepEqual(readdirSync(data), []);
+  });
+});
+
+describe("the launcher, in a plugin as an agent installs it", () => {
+  test("checks a turn on a machine with no data folder and no tool to download or to check a file with", async () => {
+    const agent = { CLAUDE_PLUGIN_ROOT: installed(), PATH: pathWithout("curl", "wget", "sha256sum", "shasum") };
+    assert.match((await turn(agent)) ?? "", /1\/1 gates green/);
   });
 
-  test("downloads the engine at the start of a session, for the display of a reply too", async () => {
-    const { url } = releases();
-    const agent = { GATES_RELEASES_URL: url, CLAUDE_PLUGIN_DATA: folder() };
+  test("hides a waive line in the display of a reply", async () => {
     const waive = '[deterministic-gates:lint]: waive "the rule contradicts the task"';
-    assert.equal(await shown(`Done.\n\n${waive}\n`, agent), undefined, "no engine yet, and a display brings none");
-    const start = { session_id: randomUUID(), cwd: folder(), hook_event_name: "SessionStart", source: "startup" };
-    await hook(start, agent);
-    assert.equal(await shown(`Done.\n\n${waive}\n`, agent), "Done.\n\n");
+    assert.equal(await shown(`Done.\n\n${waive}\n`), "Done.\n\n");
   });
 });

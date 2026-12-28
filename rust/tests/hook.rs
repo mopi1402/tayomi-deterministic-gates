@@ -693,3 +693,19 @@ fn tells_the_owner_at_the_prompt_that_resumes_an_interrupted_turn_when_its_gates
     write_file(&interrupted, ".gates.json", "{");
     assert_match!(said(&agent.prompt(&interrupted), "systemMessage"), r"could not run");
 }
+
+#[test]
+fn says_the_version_of_the_plugin_could_not_be_read_and_blocks_nothing_in_a_plugin_whose_manifest_gives_none() {
+    let _serial = serial();
+    let _plugin = plugin_at(None);
+    let agent = session();
+    let repo = agent.repo();
+    let unread = r"could not run: the version of the plugin could not be read in its package\.json\.$";
+    assert_match!(said(&agent.start(&repo, "startup"), "systemMessage"), unread);
+    assert_match!(said(&agent.prompt(&repo), "systemMessage"), unread);
+    write_file(&repo, "a.ts", "changed");
+    let stopped = agent.stop(&repo);
+    assert_match!(said(&stopped, "systemMessage"), unread);
+    assert_eq!(said(&stopped, "decision"), "");
+    assert_eq!(agent.end(&repo), None);
+}

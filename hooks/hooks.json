@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-start",
+            "command": "export GATES_PLUGIN_ROOT=\"${CLAUDE_PLUGIN_ROOT}\"; e=\"${CLAUDE_PLUGIN_DATA:-$PLUGIN_DATA}/current\"; [ -x \"$e\" ] && exec \"$e\" hook session-start; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-start",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook turn-start",
+            "command": "export GATES_PLUGIN_ROOT=\"${CLAUDE_PLUGIN_ROOT}\"; e=\"${CLAUDE_PLUGIN_DATA:-$PLUGIN_DATA}/current\"; [ -x \"$e\" ] && exec \"$e\" hook turn-start; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook turn-start",
             "timeout": 60
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook check",
+            "command": "export GATES_PLUGIN_ROOT=\"${CLAUDE_PLUGIN_ROOT}\"; e=\"${CLAUDE_PLUGIN_DATA:-$PLUGIN_DATA}/current\"; [ -x \"$e\" ] && exec \"$e\" hook check; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook check",
             "timeout": 300
           }
         ]
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-end",
+            "command": "export GATES_PLUGIN_ROOT=\"${CLAUDE_PLUGIN_ROOT}\"; e=\"${CLAUDE_PLUGIN_DATA:-$PLUGIN_DATA}/current\"; [ -x \"$e\" ] && exec \"$e\" hook session-end; exec sh \"${CLAUDE_PLUGIN_ROOT}/hooks/launcher.sh\" hook session-end",
             "timeout": 3
           }
         ]

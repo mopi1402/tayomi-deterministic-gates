@@ -59,3 +59,14 @@ fn keeps_only_the_latest_tree() {
     assert_eq!(cached_reports(&root, "tree-a")(&knip()), None);
     assert_eq!(cached_reports(&root, "tree-b")(&knip()), Some("b".to_string()));
 }
+
+#[test]
+fn gives_nothing_once_the_plugin_is_another_version() {
+    let _serial = serial();
+    let plugin = plugin_at(Some("1.0.0"));
+    let root = repo();
+    cache_reports(&root, "tree-a", &[(&knip(), "a.ts: unused".to_string())]);
+    assert_eq!(cached_reports(&root, "tree-a")(&knip()), Some("a.ts: unused".to_string()));
+    plugin.version(Some("1.0.1"));
+    assert_eq!(cached_reports(&root, "tree-a")(&knip()), None);
+}

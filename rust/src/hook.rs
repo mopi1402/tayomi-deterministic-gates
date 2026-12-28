@@ -1,6 +1,7 @@
 use crate::check::{CheckedTurn, check_turn, start_session, start_turn};
 use crate::config::{configured_root, gates_of, read_gates_files};
 use crate::js::{Res, cwd, parse_json};
+use crate::run::engine_version;
 use crate::report::{broken, failures, summary, tools_missing, tools_to_install};
 use crate::send_back::{Judged, judge, waives_of};
 use crate::turn_state::{
@@ -90,6 +91,8 @@ pub fn stop_output(turn: &CheckedTurn, judged: &Judged, brief: bool) -> Value {
     json!({ "decision": "block", "reason": reason, "systemMessage": system_message })
 }
 
+const NO_VERSION: &str = "the version of the plugin could not be read in its package.json.";
+
 // When the gates cannot run, such as with a gates file that does not parse, only the owner is told: a crash would
 // show them a stack trace at best, and the agent is not to blame.
 fn cannot_run(error: &str) -> Value {
@@ -162,6 +165,11 @@ pub fn handle_hook(event: &str, text: &str) -> Res<Option<Value>> {
     let input = parse_hook_input(text);
     let Some(session) = input.session_id else { return Ok(None) };
     let cwd = input.cwd.unwrap_or_else(cwd);
+    // The reports and the watches are kept by the version of the plugin: with none to read, no gate runs, and the
+    // owner is told. A session that ends has no one to tell.
+    if engine_version().is_none() {
+        return Ok((event != "session-end").then(|| cannot_run(NO_VERSION)));
+    }
     // A session that starts, resumes or is cleared asks again for the missing tools; a compaction goes on as it was.
     if event == "session-start" {
         if input.source.as_deref() != Some("compact") {

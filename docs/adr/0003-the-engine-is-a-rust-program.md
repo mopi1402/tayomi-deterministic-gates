@@ -1,6 +1,6 @@
 # The engine is a Rust program, not a Node one
 
-The engine that answers every hook is a Rust program, built per platform and downloaded once. It was a Node program, so the plugin only worked on a machine that had Node. Someone who writes Python or Go and will not install Node saw the gates fail at every turn. The gates are meant for any repo, so the engine cannot ask for the runtime of one language.
+The engine that answers every hook is a Rust program, built per platform and shipped in the plugin. It was a Node program, so the plugin only worked on a machine that had Node. Someone who writes Python or Go and will not install Node saw the gates fail at every turn. The gates are meant for any repo, so the engine cannot ask for the runtime of one language.
 
 ## Why
 
@@ -11,8 +11,8 @@ The engine that answers every hook is a Rust program, built per platform and dow
 
 ## The price
 
-- **One build per platform.** macOS and Linux, each on arm64 and x64, built by a workflow at each release. A platform with no build has no gates, and is told so.
-- **A download that can fail.** The first session needs the network. With no engine a hook never blocks and never passes for green: it says the gates did not run and why.
+- **One build per platform.** macOS and Linux, each on arm64 and x64, built by a workflow each time the Rust code changes, and committed in the plugin. A platform with no build has no gates, and is told so: a hook never blocks and never passes for green.
+- **A repo that grows.** The four builds weigh about 2 MB in git each time they are built again.
 - **A major version.** The answers do not change, but a program built per platform is a new way to break. So the change is 1.0.0, shown first as a beta on a branch of its own.
 
 ## The helpers: in Rust only where a repo has no Node
@@ -30,7 +30,7 @@ The price is for a TypeScript or an Angular repo on a Node before 24.2: its help
 
 - **Keep both engines.** Two engines that answer for the same hook is twice the work and two ways to differ. The Node engine stays in the repo while the beta is validated, and no hook of the beta calls it.
 - **Compile the TypeScript sources to a binary.** The Go port of the TypeScript compiler builds TypeScript faster, it does not turn a Node program into a program that runs alone.
-- **Commit the builds in the repo.** Nothing to download, but the repo grows with every version, for ever. The builds are attached to the release of the version, with the list of their checksums.
+- **Download the build at the first session.** The plugin stays about 4 MB smaller, but the first session needs the network, `curl` and a checksum tool, and a file from outside the plugin runs on the machine. The first beta did so. The move to Rust was made so that a user needs nothing installed, so the builds are committed in the plugin, with the list of their checksums.
 
 ## How it is known to behave the same
 

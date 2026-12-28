@@ -44,8 +44,15 @@ pub fn failed(outcome: &Outcome) -> bool {
     !outcome.ok && !outcome.timed_out
 }
 
-/** The version of this engine: what its helpers print, so what a report holds, may change from one to the next. */
-pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+/**
+ * The version of the plugin this engine is in, read in its `package.json` when asked: what the helpers print, so what
+ * a report holds, may change from one version to the next. Nothing when that file gives none. The engine holds no
+ * version of its own, so a release that changes no Rust code changes no build.
+ */
+pub fn engine_version() -> Option<String> {
+    let manifest = read_json_file(&join(&[&engine_dir(), "package.json"]))?;
+    manifest.get("version")?.as_str().filter(|version| !version.is_empty()).map(str::to_string)
+}
 
 /** The folder of the engine, which holds its helpers: said by the environment, or found above this program. */
 fn engine_dir() -> String {
@@ -57,6 +64,20 @@ fn engine_dir() -> String {
     let program = std::env::current_exe().and_then(|program| program.canonicalize()).unwrap_or_default();
     let above = program.ancestors().skip(1).find(|dir| dir.join("src").join("helpers").is_dir());
     above.or(program.parent()).map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into())
+}
+
+/**
+ * The launcher of the plugin the agent names, when this program is not in that plugin. The link a hook starts the
+ * engine by is kept in a folder every version of the plugin shares, so after an update it still names the build of
+ * the version before: that build hands over to the launcher of the plugin in use, which leaves the link anew.
+ */
+pub fn launcher_of_another_plugin() -> Option<String> {
+    let named = std::env::var("GATES_PLUGIN_ROOT").ok().filter(|dir| !dir.is_empty())?;
+    let named = std::path::Path::new(&named).canonicalize().ok()?;
+    let program = std::env::current_exe().and_then(|program| program.canonicalize()).ok()?;
+    let own = program.ancestors().skip(1).find(|dir| dir.join("src").join("helpers").is_dir())?;
+    let launcher = named.join("hooks").join("launcher.sh");
+    (own != named && launcher.is_file()).then(|| launcher.to_string_lossy().into_owned())
 }
 
 /** Where a tool is looked up: the folder its command runs in, a project under `each`, then the root of the repo. */

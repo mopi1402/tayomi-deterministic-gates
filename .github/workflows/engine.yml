@@ -1,0 +1,104 @@
+name: Engine
+
+# The plugin holds the engine built for each platform, in engine/, with the list of the checksums of the builds and
+# the mark of the Rust code they were built from. When a push changes that code, this workflow builds the four again
+# and commits them to the branch. A push that leaves rust/ as it was builds nothing.
+on:
+  push:
+    branches: ["**"]
+
+# One run a branch: a push that comes during a build ends it, and builds for its own code.
+concurrency:
+  group: engine-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read only by default: the job that commits the builds alone asks for more.
+permissions:
+  contents: read
+
+jobs:
+  # The builds are stale when their mark is not the tree of rust/ of the pushed commit.
+  mark:
+    runs-on: ubuntu-26.04
+    outputs:
+      stale: ${{ steps.mark.outputs.stale }}
+    steps:
+      # Each action is pinned to the commit of its release: a tag can be moved to other code, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the mark of the builds with the Rust code
+        id: mark
+        run: |
+          if [ "$(cat engine/SOURCE 2>/dev/null)" = "$(git rev-parse HEAD:rust)" ]; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: mark
+    if: needs.mark.outputs.stale == 'true'
+    strategy:
+      matrix:
+        include:
+          - { system: darwin, processor: arm64, runner: macos-26, target: aarch64-apple-darwin }
+          - { system: darwin, processor: x64, runner: macos-26-intel, target: x86_64-apple-darwin }
+          # The musl targets link statically: the build runs whatever the distribution.
+          - { system: linux, processor: x64, runner: ubuntu-26.04, target: x86_64-unknown-linux-musl }
+          - { system: linux, processor: arm64, runner: ubuntu-26.04-arm, target: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.runner }}
+    env:
+      BUILD: deterministic-gates-${{ matrix.system }}-${{ matrix.processor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The version of Rust the CI builds the engine with: rustup comes with the runner, and installs it.
+      - name: Build
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal --target "${{ matrix.target }}"
+          rustup default 1.96.0
+          cargo build --release --locked --manifest-path rust/Cargo.toml --target "${{ matrix.target }}"
+          cp "rust/target/${{ matrix.target }}/release/deterministic-gates" "$BUILD"
+
+      - name: Check the build is linked statically
+        if: matrix.system == 'linux'
+        run: |
+          if readelf --program-headers --dynamic "$BUILD" | grep -E 'INTERP|NEEDED'; then
+            echo "$BUILD needs a library of the system."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.BUILD }}
+          path: ${{ env.BUILD }}
+          if-no-files-found: error
+
+  commit:
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      # To push the commit of the builds to the branch, and nothing more.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Remove the builds of the code before
+        run: rm -rf engine
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: engine
+          merge-multiple: true
+
+      # An artifact loses the mode of its files. A push made with the token of the workflow starts no workflow, so
+      # this commit is not built again. A branch that moved since the push refuses it: its own push builds.
+      - name: Commit the builds, the list of their checksums and their mark
+        run: |
+          chmod +x engine/deterministic-gates-*
+          (cd engine && sha256sum deterministic-gates-* > SHA256SUMS && cat SHA256SUMS)
+          git rev-parse HEAD:rust > engine/SOURCE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add engine
+          git commit -m "Build the engine from the Rust code of $(git rev-parse --short HEAD), so that the plugin holds the builds of its own code"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

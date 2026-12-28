@@ -1,9 +1,9 @@
 #!/bin/sh
-# The one thing every hook of the plugin starts: it finds the engine built for this machine and for the version of
-# the plugin, and replaces itself with it, so the engine reads the event and answers the agent. The engine is kept in
-# the data folder the agent gives the plugin. The first time, the hook of a session start or of a prompt downloads it
-# from the release of the version, and keeps it only once its checksum is found on the list of that release.
-# A hook that cannot have the engine blocks nothing: it exits with 0, and says why the gates did not run.
+# What a hook of the plugin starts when the link to the engine of this machine is not in the data folder yet, or
+# cannot be started: it finds, in the plugin, the engine built for this machine, leaves that link for the next hooks,
+# and replaces itself with the engine, so the engine reads the event and answers the agent. Nothing is downloaded,
+# and nothing is written in the plugin. A hook that cannot start the engine blocks nothing: it exits with 0, and says
+# why the gates did not run.
 
 # What the launcher was started for: a hook and its event, or the display of a reply.
 started="$1 $2"
@@ -20,87 +20,24 @@ without_engine() {
   exit 0
 }
 
-# The version of the plugin, from the manifest the others are kept in step with.
-no_version="the version of the plugin could not be read in its package.json."
-plugin=$(CDPATH='' cd -- "$(dirname -- "$0")/.." 2>/dev/null && pwd) || without_engine "$no_version"
-version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$plugin/package.json" 2>/dev/null)
-[ -n "$version" ] || without_engine "$no_version"
-
-machine="$(uname -s) $(uname -m)"
-no_build="there is no engine for this platform ($machine)."
+machine=$(uname -sm)
 case $machine in
-  Darwin\ *) system=darwin ;;
-  Linux\ *) system=linux ;;
-  *) without_engine "$no_build" ;;
-esac
-case $machine in
-  *\ arm64 | *\ aarch64) processor=arm64 ;;
-  *\ x86_64 | *\ amd64) processor=x64 ;;
-  *) without_engine "$no_build" ;;
+  "Darwin arm64") build=darwin-arm64 ;;
+  "Darwin x86_64") build=darwin-x64 ;;
+  "Linux x86_64") build=linux-x64 ;;
+  "Linux aarch64" | "Linux arm64") build=linux-arm64 ;;
+  *) without_engine "there is no engine for this platform ($machine)." ;;
 esac
 
-# The name of a build, on a release and in the data folder, and the name of the list of checksums of a release.
-build="deterministic-gates-$version-$system-$processor"
-checksums=SHA256SUMS
+# The builds are beside the hooks, in the folder of the plugin this launcher is in.
+missing="the engine for this platform ($machine) is not in the plugin, or cannot be started."
+plugin=$(CDPATH='' cd -- "${0%/*}/.." 2>/dev/null && pwd) || without_engine "$missing"
+engine=$plugin/engine/deterministic-gates-$build
+[ -x "$engine" ] || without_engine "$missing"
 
-# Claude Code, then Codex, then the cache of the user.
-data=${CLAUDE_PLUGIN_DATA:-${PLUGIN_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/deterministic-gates}}
-engine=$data/$build
-
-if [ ! -x "$engine" ]; then
-  command -v curl >/dev/null 2>&1 || without_engine "curl is needed to download the engine, and is not installed."
-  if command -v sha256sum >/dev/null 2>&1; then
-    checksum() { sha256sum "$1"; }
-  elif command -v shasum >/dev/null 2>&1; then
-    checksum() { shasum -a 256 "$1"; }
-  else
-    without_engine "sha256sum or shasum is needed to check the engine, and neither is installed."
-  fi
-  not_downloaded="the engine could not be downloaded. The next prompt tries again."
-
-  # The time each of the two files of a download has: little for the list of checksums, which is a few hundred
-  # bytes, and more for the build. Both together stay well below the time the hook has: 6 s of the 10 s of a session
-  # start, 35 s of the 60 s of a prompt. Any other hook never downloads: it answers at once.
-  case $started in
-    "hook session-start") list_limit=2 build_limit=4 ;;
-    "hook turn-start") list_limit=5 build_limit=30 ;;
-    *) without_engine "$not_downloaded" ;;
-  esac
-  # The time a server has to accept a connection: a network that answers nothing is given up after 3 s, not after the whole time of a file.
-  connect_limit=3
-  release=${GATES_RELEASES_URL:-https://github.com/mopi1402/tayomi-deterministic-gates/releases/download}/v$version
-
-  # A name of its own for each launcher: two hooks at once never write the same file.
-  mkdir -p "$data" 2>/dev/null || without_engine "$not_downloaded"
-  downloaded=$engine.$$
-  list=$engine.$checksums.$$
-
-  # Whatever ends the launcher, a signal of the agent too, its two files do not stay in the data folder.
-  trap 'rm -f "$downloaded" "$list"' EXIT
-  trap 'exit 0' HUP INT TERM
-  download() { curl -fsSL --connect-timeout "$connect_limit" --max-time "$1" -o "$2" "$3" 2>/dev/null; }
-
-  # Kept only when the checksum of the file is the one the list gives for the build. Any other file is refused.
-  refused=
-  if download "$list_limit" "$list" "$release/$checksums" &&
-    download "$build_limit" "$downloaded" "$release/$build"; then
-    if found=$(checksum "$downloaded" 2>/dev/null) &&
-      expected=$(awk -v build="$build" '$2 == build || $2 == "*" build { print $1 }' "$list") &&
-      [ -n "$expected" ] && [ "${found%% *}" = "$expected" ] &&
-      chmod +x "$downloaded"; then
-      mv -f "$downloaded" "$engine"
-    else
-      refused=yes
-    fi
-  fi
-  rm -f "$downloaded" "$list"
-  if [ ! -x "$engine" ]; then
-    [ -z "$refused" ] || without_engine "the downloaded engine is not the expected file, and was deleted."
-    without_engine "$not_downloaded"
-  fi
-fi
-
-# The engine is not under the plugin: it is told where the plugin is, for the helpers a gate runs.
-GATES_ENGINE_DIR=$plugin
-export GATES_ENGINE_DIR
+# The machine does not change from one hook to the next: the next hooks start the engine by this link, kept in the
+# data folder Claude Code gives the plugin, or Codex. With no such folder, or one that cannot be written, each hook
+# comes here.
+data=${CLAUDE_PLUGIN_DATA:-$PLUGIN_DATA}
+[ -z "$data" ] || { mkdir -p "$data" && ln -sfn "$engine" "$data/current"; } 2>/dev/null
 exec "$engine" "$@"

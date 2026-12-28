@@ -1,15 +1,23 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 // The plugin as an agent runs it: the command the hook declarations give for an event, started by a shell with the
 // folder of the plugin in its environment and the event on its standard input. Nothing here knows what the command
-// is: what the declarations call is what runs. The engine the command needs comes from a folder of this machine laid
-// out as the releases are, and is kept in a temporary data folder: nothing reaches the network.
+// is: what the declarations call is what runs. The plugin is a copy of this one in a temporary folder, as an agent
+// installs it, whose build for this machine is the engine built from the sources of this folder.
 
 const PLUGIN = join(import.meta.dirname, "..");
 
@@ -34,14 +42,11 @@ interface Declarations {
   hooks: Record<string, { hooks: { type: string; command: string; timeout?: number }[] }[] | undefined>;
 }
 
-/** What an agent sets for the plugin: where its data folder is, and here where the releases are. */
+/** What an agent sets for the plugin, such as where the plugin is, and what a test changes of the machine. */
 export type Agent = Record<string, string>;
 
-/** An agent that gives the plugin a data folder, as Claude Code does. */
-export type AgentWithData = Agent & { CLAUDE_PLUGIN_DATA: string };
-
 /** What a test may have around it, and an agent sets or not: only what the test gives counts. */
-const SET_BY_AGENT = ["CLAUDE_PLUGIN_DATA", "PLUGIN_DATA", "XDG_CACHE_HOME", "GATES_RELEASES_URL", "GATES_ENGINE_DIR"];
+const SET_BY_AGENT = ["CLAUDE_PLUGIN_DATA", "PLUGIN_DATA", "GATES_ENGINE_DIR", "GATES_PLUGIN_ROOT"];
 
 /** The one command hook declared for an event, named as the agent names it, such as `Stop`. */
 function declared(name: string): { command: string; timeout?: number } {
@@ -52,13 +57,6 @@ function declared(name: string): { command: string; timeout?: number } {
   const [command] = commands;
   assert.ok(command !== undefined && commands.length === 1, `the hooks declare one command for ${name}`);
   return command;
-}
-
-/** The seconds the hooks give the command of that event. */
-export function timeOf(name: string): number {
-  const { timeout } = declared(name);
-  assert.ok(timeout !== undefined, `the hooks give ${name} a time`);
-  return timeout;
 }
 
 const temporary: string[] = [];
@@ -85,34 +83,32 @@ function built(): string {
   return engine;
 }
 
-/** The releases as a folder of this machine: where an agent is told to find them, and the files of this version. */
-export interface Releases {
-  url: string;
-  build: string;
-  checksums: string;
-}
+/** The name of the build of this machine, in the folder of the builds of a plugin. */
+export const BUILD = `deterministic-gates-${process.platform}-${process.arch}`;
 
 /**
- * A new folder laid out as the releases are, which holds the build of this machine for the version of the plugin,
- * and the list of checksums of that release.
+ * A new copy of the plugin, as an agent installs it: its hooks, its manifest, its helpers and its catalogs, and in
+ * its folder of builds the engine built from the sources, under the name of this machine. Given a manifest, the copy
+ * holds that one in place of the manifest of the plugin.
  */
-export function releases(): Releases {
-  const { version } = JSON.parse(readFileSync(join(PLUGIN, "package.json"), "utf8")) as { version: string };
-  const root = folder();
-  const name = `deterministic-gates-${version}-${process.platform}-${process.arch}`;
-  const build = join(root, `v${version}`, name);
-  const checksums = join(root, `v${version}`, "SHA256SUMS");
-  mkdirSync(join(root, `v${version}`));
-  copyFileSync(built(), build);
-  writeFileSync(checksums, `${createHash("sha256").update(readFileSync(build)).digest("hex")}  ${name}\n`);
-  return { url: pathToFileURL(root).href, build, checksums };
+export function installed(manifest?: string): string {
+  const plugin = folder();
+  cpSync(join(PLUGIN, "hooks"), join(plugin, "hooks"), { recursive: true });
+  for (const linked of ["src", "catalog", "node_modules"]) symlinkSync(join(PLUGIN, linked), join(plugin, linked));
+  if (manifest === undefined) copyFileSync(join(PLUGIN, "package.json"), join(plugin, "package.json"));
+  else writeFileSync(join(plugin, "package.json"), manifest);
+  mkdirSync(join(plugin, "engine"));
+  copyFileSync(built(), join(plugin, "engine", BUILD));
+  chmodSync(join(plugin, "engine", BUILD), 0o755);
+  return plugin;
 }
 
+let copy: string | undefined;
 let suite: Agent | undefined;
 
-/** The agent of a whole suite: one set of releases, and one data folder, empty at first. */
+/** The agent of a whole suite: one data folder, empty at first, so that its hooks go by the link to the engine. */
 function shared(): Agent {
-  suite ??= { GATES_RELEASES_URL: releases().url, CLAUDE_PLUGIN_DATA: folder() };
+  suite ??= { CLAUDE_PLUGIN_DATA: folder() };
   return suite;
 }
 
@@ -127,7 +123,7 @@ function started(command: string, cwd: string, agent: Agent, input: string, ende
       shell: true,
       cwd,
       detached: ended !== undefined,
-      env: { ...Object.fromEntries(around), CLAUDE_PLUGIN_ROOT: PLUGIN, ...agent },
+      env: { ...Object.fromEntries(around), CLAUDE_PLUGIN_ROOT: (copy ??= installed()), ...agent },
     });
     ended?.addEventListener("abort", () => {
       if (child.pid !== undefined) process.kill(-child.pid, "SIGTERM");
@@ -150,7 +146,7 @@ function started(command: string, cwd: string, agent: Agent, input: string, ende
 /**
  * Sends an event to the command its hook declares, and gives what the command answers, or nothing when it prints
  * nothing. A command that exits with an error is refused, with what it wrote on its error output. Given no agent,
- * the one of the whole suite runs it. Given a signal, the hook is told to end when the signal aborts.
+ * the one of the whole suite runs it. An agent that names no plugin runs the copy the whole suite runs. Given a signal, the hook is told to end when the signal aborts.
  */
 export async function hook(event: Event, agent: Agent = shared(), ended?: AbortSignal): Promise<Answer | undefined> {
   const { command } = declared(event.hook_event_name);

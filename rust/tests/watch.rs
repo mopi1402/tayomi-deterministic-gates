@@ -568,3 +568,19 @@ fn shows_out_of_time_without_sending_the_agent_back_a_watch_whose_cycle_is_still
         shown(&stopped)
     );
 }
+
+#[test]
+fn starts_a_watch_of_its_own_once_the_plugin_is_another_version_and_stops_the_one_of_the_version_before() {
+    let _serial = serial();
+    let plugin = plugin_at(Some("1.0.0"));
+    let agent = session();
+    let repo = watched_with(&agent, gate_with(&["watch.mjs", "events.log"], json!({})));
+    agent.start(&repo, "startup");
+    assert_eq!(events(&repo, 1), ["started"]);
+    plugin.version(Some("1.0.1"));
+    agent.prompt(&repo);
+    let mut life = events(&repo, 3);
+    life.sort();
+    assert_eq!(life, ["started", "started", "stopped"]);
+    agent.end(&repo);
+}

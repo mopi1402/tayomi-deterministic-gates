@@ -16,8 +16,7 @@ The engine works with any agent that speaks the hook protocol Claude Code and Co
 
 - macOS or Linux, on arm64 or on x64. There is no build for Windows.
 - git.
-- `curl`, and `sha256sum` or `shasum`: the plugin downloads the engine the first time a session starts.
-- Node 24.2 or later, for the gates that run a script of the engine, and for `check` in a CI.
+- Node 24.2 or later, for some gates of the TypeScript and Angular catalogs, and for `check` in a CI. A Go or a Python repo needs no Node.
 - The tool of each gate you configure, such as `go` or `eslint`.
 
 [docs/requirements.md](docs/requirements.md) gives what each environment needs, an agent, a CI or a git hook, with examples per technology.
@@ -53,12 +52,12 @@ Codex runs no hook you have not reviewed: in a session, open `/hooks` and trust 
 
 ### The engine
 
-The engine is not in the plugin. The first time a session starts or a prompt arrives, the plugin downloads the build for the machine from the release of its version, checks it against the checksums of that release, and keeps it in the data folder the agent gives the plugin. There is a build for macOS and for Linux, each on arm64 and on x64.
+The engine is in the plugin: one build for macOS and one for Linux, each on arm64 and on x64. Nothing is downloaded when a session starts, so the gates run with no network.
 
-When the engine cannot be had, no hook blocks the agent, and you read why where the summary of the gates would be:
+When the engine cannot be started, no hook blocks the agent, and you read why where the summary of the gates would be:
 
 ```
-● gates  could not run: the engine could not be downloaded. The next prompt tries again.
+● gates  could not run: there is no engine for this platform (FreeBSD riscv64).
 ```
 
 [docs/requirements.md](docs/requirements.md#when-the-engine-cannot-be-had) lists every reason.
