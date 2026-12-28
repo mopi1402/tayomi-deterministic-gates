@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   copyFileSync,
-  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -74,9 +73,14 @@ function command(name: string, script: string): string {
 /** A path with the commands of the system, less those. */
 function pathWithout(...names: string[]): string {
   const bin = folder();
+  // Linked by name, never by asking whether the link exists: a link of the system that points to nothing, as a Linux
+  // has some, does not exist to that question, and the second folder would write it again.
+  const linked = new Set(names);
   for (const dir of ["/usr/bin", "/bin"]) {
     for (const entry of readdirSync(dir)) {
-      if (!names.includes(entry) && !existsSync(join(bin, entry))) symlinkSync(join(dir, entry), join(bin, entry));
+      if (linked.has(entry)) continue;
+      linked.add(entry);
+      symlinkSync(join(dir, entry), join(bin, entry));
     }
   }
   return bin;
