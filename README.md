@@ -8,12 +8,24 @@ CI stays the authority for slow and full checks. The gates catch what the agent 
 
 ## Install
 
-The engine works with any agent that speaks the hook protocol Claude Code and Codex share: one hook runs as a session starts, one as a prompt arrives, another as the agent stops. It needs Node 24.2 or later, has no runtime dependency, and does nothing outside git or in a repo with no gates file.
+This branch holds the beta of 1.0, where the engine is a Rust program and no longer a Node one. The stable version is on [main](https://github.com/mopi1402/tayomi-deterministic-gates/tree/main).
+
+The engine works with any agent that speaks the hook protocol Claude Code and Codex share: one hook runs as a session starts, one as a prompt arrives, another as the agent stops. It does nothing outside git or in a repo with no gates file.
+
+### Requirements
+
+- macOS or Linux, on arm64 or on x64. There is no build for Windows.
+- git.
+- `curl`, and `sha256sum` or `shasum`: the plugin downloads the engine the first time a session starts.
+- Node 24.2 or later, for the gates that run a script of the engine, and for `check` in a CI.
+- The tool of each gate you configure, such as `go` or `eslint`.
+
+[docs/requirements.md](docs/requirements.md) gives what each environment needs, an agent, a CI or a git hook, with examples per technology.
 
 ### Claude Code
 
 ```
-/plugin marketplace add mopi1402/tayomi-deterministic-gates
+/plugin marketplace add mopi1402/tayomi-deterministic-gates#beta
 /plugin install deterministic-gates@tayomi-deterministic-gates
 ```
 
@@ -23,7 +35,7 @@ To enable it for one repo only, declare the marketplace and the plugin in that r
 {
   "extraKnownMarketplaces": {
     "tayomi-deterministic-gates": {
-      "source": { "source": "github", "repo": "mopi1402/tayomi-deterministic-gates" }
+      "source": { "source": "github", "repo": "mopi1402/tayomi-deterministic-gates", "ref": "beta" }
     }
   },
   "enabledPlugins": { "deterministic-gates@tayomi-deterministic-gates": true }
@@ -33,11 +45,41 @@ To enable it for one repo only, declare the marketplace and the plugin in that r
 ### Codex
 
 ```
-codex plugin marketplace add mopi1402/tayomi-deterministic-gates
+codex plugin marketplace add mopi1402/tayomi-deterministic-gates --ref beta
 codex plugin add deterministic-gates@tayomi-deterministic-gates
 ```
 
 Codex runs no hook you have not reviewed: in a session, open `/hooks` and trust the four hooks of the plugin. A plugin update that changes a script asks for a new review.
+
+### The engine
+
+The engine is not in the plugin. The first time a session starts or a prompt arrives, the plugin downloads the build for the machine from the release of its version, checks it against the checksums of that release, and keeps it in the data folder the agent gives the plugin. There is a build for macOS and for Linux, each on arm64 and on x64.
+
+When the engine cannot be had, no hook blocks the agent, and you read why where the summary of the gates would be:
+
+```
+● gates  could not run: the engine could not be downloaded. The next prompt tries again.
+```
+
+[docs/requirements.md](docs/requirements.md#when-the-engine-cannot-be-had) lists every reason.
+
+### Go back to the stable version
+
+Remove the marketplace, and add it again with no branch. In Claude Code:
+
+```
+/plugin marketplace remove tayomi-deterministic-gates
+/plugin marketplace add mopi1402/tayomi-deterministic-gates
+/plugin install deterministic-gates@tayomi-deterministic-gates
+```
+
+In Codex:
+
+```
+codex plugin marketplace remove tayomi-deterministic-gates
+codex plugin marketplace add mopi1402/tayomi-deterministic-gates
+codex plugin add deterministic-gates@tayomi-deterministic-gates
+```
 
 ## Configure the gates
 
