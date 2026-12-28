@@ -13,9 +13,9 @@ A gate whose tool is not installed does not run, and the other gates still do. I
 
 Claude Code and Codex run the same plugin. Its hooks start the engine, a program built per platform.
 
-| System | Processor |
-| --- | --- |
-| macOS | arm64, x64 |
+| System                  | Processor  |
+| ----------------------- | ---------- |
+| macOS                   | arm64, x64 |
 | Linux, any distribution | arm64, x64 |
 
 There is no build for Windows.
@@ -34,25 +34,25 @@ Codex also asks you to trust the hooks of the plugin: in a session, open `/hooks
 
 No hook blocks the agent, and the gates never pass for green: you read one line where the summary of the gates would be, `● gates  could not run:`, then the reason.
 
-| You read | What to do |
-| --- | --- |
-| the engine could not be downloaded. The next prompt tries again. | Check the network, then send a prompt. |
-| there is no engine for this platform, with its name | Nothing: the platform has no build. |
-| the downloaded engine is not the expected file, and was deleted. | Send a prompt: the download starts again. |
-| curl is needed to download the engine, and is not installed. | Install `curl`. |
-| sha256sum or shasum is needed to check the engine, and neither is installed. | Install one of the two. |
+| You read                                                                     | What to do                                |
+| ---------------------------------------------------------------------------- | ----------------------------------------- |
+| the engine could not be downloaded. The next prompt tries again.             | Check the network, then send a prompt.    |
+| there is no engine for this platform, with its name                          | Nothing: the platform has no build.       |
+| the downloaded engine is not the expected file, and was deleted.             | Send a prompt: the download starts again. |
+| curl is needed to download the engine, and is not installed.                 | Install `curl`.                           |
+| sha256sum or shasum is needed to check the engine, and neither is installed. | Install one of the two.                   |
 
 ## Node
 
 The engine itself needs no Node. Node 24.2 or later is needed by the gates that run a script of the engine, the ones whose `run` starts with `{engine}/src/helpers/`:
 
-| Catalog | Gates that need Node 24.2 |
-| --- | --- |
+| Catalog    | Gates that need Node 24.2                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | TypeScript | `typecheck`, `related-node-tests`, `no-new-clones`, `no-new-crap`, `no-new-strict-errors`, `no-new-suppressions`, `no-new-bulk-suppressions`, `lint-config`, `typecheck-config` |
-| Angular | `no-new-strict-errors` |
-| Go | `no-new-suppressions` |
-| Python | `no-new-suppressions` |
-| Any repo | none |
+| Angular    | `no-new-strict-errors`                                                                                                                                                          |
+| Go         | `no-new-suppressions`                                                                                                                                                           |
+| Python     | `no-new-suppressions`                                                                                                                                                           |
+| Any repo   | none                                                                                                                                                                            |
 
 The Node used is the one the repo pins as a package, or else the one on the `PATH`. On a Node before 24.2, such a gate does not run and is told as a missing tool is, with the version found. It is never green.
 
@@ -78,13 +78,13 @@ Each example names the catalogs to copy gates from, and what the machine needs f
 
 Catalogs: `catalog/go.json` and `catalog/repo.json`.
 
-| Needed | For |
-| --- | --- |
+| Needed                          | For                              |
+| ------------------------------- | -------------------------------- |
 | `curl`, `shasum` or `sha256sum` | the first download of the engine |
-| Go, which brings `gofmt` | `build`, `vet`, `format`, `test` |
-| `golangci-lint` | `lint` |
-| Node 24.2 or later | `no-new-suppressions` |
-| `gitleaks` | `secrets` |
+| Go, which brings `gofmt`        | `build`, `vet`, `format`, `test` |
+| `golangci-lint`                 | `lint`                           |
+| Node 24.2 or later              | `no-new-suppressions`            |
+| `gitleaks`                      | `secrets`                        |
 
 Code that `go generate` produces, such as a mock, must exist before `vet` and `test` run.
 
@@ -92,12 +92,12 @@ Code that `go generate` produces, such as a mock, must exist before `vet` and `t
 
 Catalogs: `catalog/typescript.json` and `catalog/repo.json`.
 
-| Needed | For |
-| --- | --- |
-| `curl`, `shasum` or `sha256sum` | the first download of the engine |
-| Node 24.2 or later | the nine gates listed under [Node](#node) |
-| the packages of the repo, installed: `eslint`, `typescript`, `prettier`, `vitest`, `@vitest/coverage-v8`, `jscpd`, `knip`, `dependency-cruiser` | the gates that name them |
-| `gitleaks` | `secrets` |
+| Needed                                                                                                                                          | For                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `curl`, `shasum` or `sha256sum`                                                                                                                 | the first download of the engine          |
+| Node 24.2 or later                                                                                                                              | the nine gates listed under [Node](#node) |
+| the packages of the repo, installed: `eslint`, `typescript`, `prettier`, `vitest`, `@vitest/coverage-v8`, `jscpd`, `knip`, `dependency-cruiser` | the gates that name them                  |
+| `gitleaks`                                                                                                                                      | `secrets`                                 |
 
 Each tool comes from the `node_modules` of the repo, so run the install of the package manager before the first turn.
 
@@ -105,23 +105,23 @@ Each tool comes from the `node_modules` of the repo, so run the install of the p
 
 Catalogs: `catalog/angular.json` and `catalog/repo.json`.
 
-| Needed | For |
-| --- | --- |
-| `curl`, `shasum` or `sha256sum` | the first download of the engine |
-| Node 24.2 or later | `no-new-strict-errors` |
+| Needed                                                                                                                                             | For                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `curl`, `shasum` or `sha256sum`                                                                                                                    | the first download of the engine                          |
+| Node 24.2 or later                                                                                                                                 | `no-new-strict-errors`                                    |
 | the packages of the repo, installed: `@angular/cli`, `@angular/build`, `@angular/compiler-cli`, `typescript`, `vitest`, `eslint`, `angular-eslint` | `tests`, `build`, `template-lint`, `no-new-strict-errors` |
-| `gitleaks` | `secrets` |
+| `gitleaks`                                                                                                                                         | `secrets`                                                 |
 
 ### Python scripts, in Claude Code or Codex
 
 Catalogs: `catalog/python.json` and `catalog/repo.json`.
 
-| Needed | For |
-| --- | --- |
+| Needed                          | For                              |
+| ------------------------------- | -------------------------------- |
 | `curl`, `shasum` or `sha256sum` | the first download of the engine |
-| `ruff` | `lint`, `format` |
-| Node 24.2 or later | `no-new-suppressions` |
-| `gitleaks` | `secrets` |
+| `ruff`                          | `lint`, `format`                 |
+| Node 24.2 or later              | `no-new-suppressions`            |
+| `gitleaks`                      | `secrets`                        |
 
 ### A Go backend and an Angular front in one repo
 
@@ -131,10 +131,10 @@ Copy the gates of both catalogs into the one `.gates.json`: the machine needs wh
 
 The job runs `check --since` on what the branch brings.
 
-| Needed on the runner | For |
-| --- | --- |
-| Node 24.2 or later | the command itself |
-| every tool the gates of `.gates.json` name | the gates |
-| the whole history, or the base commit fetched | `--since` |
+| Needed on the runner                          | For                |
+| --------------------------------------------- | ------------------ |
+| Node 24.2 or later                            | the command itself |
+| every tool the gates of `.gates.json` name    | the gates          |
+| the whole history, or the base commit fetched | `--since`          |
 
 Neither `curl` nor a checksum tool is needed: nothing is downloaded but the npm package.
