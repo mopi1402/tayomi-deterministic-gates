@@ -31,7 +31,7 @@
         "severity": "error",
         "files": "(\\.(ts|tsx)|^tsconfig\\.json)$",
         "run": [
-          "{engine}/src/helpers/tsc.ts",
+          "{engine}/helpers/tsc.ts",
           "--pretty",
           "false",
           "--noEmit",
@@ -78,7 +78,7 @@
         "name": "related-node-tests",
         "severity": "error",
         "files": "\\.(ts|mts|cts|js|mjs|cjs)$",
-        "run": ["{engine}/src/helpers/related-tests.ts", "{files}"]
+        "run": ["{engine}/helpers/related-tests.ts", "{files}"]
       }
     },
     {
@@ -93,7 +93,7 @@
         "name": "no-new-clones",
         "severity": "error",
         "files": "\\.(ts|tsx)$",
-        "run": ["{engine}/src/helpers/new-clones.ts", "{turn}"]
+        "run": ["{engine}/helpers/new-clones.ts", "{turn}"]
       }
     },
     {
@@ -116,7 +116,7 @@
         "name": "no-new-crap",
         "severity": "error",
         "files": "^(?!.*\\.(test|spec)\\.).*\\.(ts|tsx)$",
-        "run": ["{engine}/src/helpers/new-crap.ts", "{turn}", "{files}"]
+        "run": ["{engine}/helpers/new-crap.ts", "{turn}", "{files}"]
       }
     },
     {
@@ -131,16 +131,11 @@
         "name": "no-new-strict-errors",
         "severity": "error",
         "files": "(\\.(ts|tsx)|^tsconfig.*\\.json)$",
-        "run": ["{engine}/src/helpers/type-errors.ts", "--strictNullChecks", "--strictPropertyInitialization"],
+        "run": ["{engine}/helpers/type-errors.ts", "--strictNullChecks", "--strictPropertyInitialization"],
         "compare": "turn-start",
         "lineKey": "^((?<file>.+?): error TS\\d+) at [^\\t]*",
         "watch": {
-          "run": [
-            "{engine}/src/helpers/type-errors.ts",
-            "--watch",
-            "--strictNullChecks",
-            "--strictPropertyInitialization"
-          ],
+          "run": ["{engine}/helpers/type-errors.ts", "--watch", "--strictNullChecks", "--strictPropertyInitialization"],
           "cycleStart": "^Type check started$",
           "cycleEnd": "^Type check done$",
           "sync": "tsconfig.json"
@@ -186,7 +181,7 @@
         "name": "no-new-suppressions",
         "severity": "error",
         "files": "\\.(ts|tsx|js|jsx|mjs|cjs|css|scss)$",
-        "run": ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"]
+        "run": ["{engine}/helpers/new-suppressions.ts", "{turn}", "{files}"]
       }
     },
     {
@@ -196,7 +191,7 @@
         "name": "no-new-bulk-suppressions",
         "severity": "error",
         "files": "(^|/)eslint-suppressions\\.json$",
-        "run": ["{engine}/src/helpers/bulk-suppressions.ts", "{turn}", "{files}"]
+        "run": ["{engine}/helpers/bulk-suppressions.ts", "{turn}", "{files}"]
       }
     },
     {
@@ -211,7 +206,7 @@
         "name": "lint-config",
         "severity": "error",
         "files": "^",
-        "run": ["{engine}/src/helpers/config-reference.ts", "eslint", "{turn}", "src/index.ts"]
+        "run": ["{engine}/helpers/config-reference.ts", "eslint", "{turn}", "src/index.ts"]
       }
     },
     {
@@ -226,7 +221,7 @@
         "name": "typecheck-config",
         "severity": "error",
         "files": "^",
-        "run": ["{engine}/src/helpers/config-reference.ts", "tsc", "{turn}"]
+        "run": ["{engine}/helpers/config-reference.ts", "tsc", "{turn}"]
       }
     }
   ]

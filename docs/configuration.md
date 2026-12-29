@@ -47,7 +47,7 @@ Some tools print the same problem otherwise from one run to the next: tsc writes
 
 The first word of `run` is looked up in this order, so a gate can run Node, Python, Go or any other program:
 
-1. a script of this engine under `{engine}/`, such as `{engine}/src/helpers/new-clones.ts`;
+1. a script of this engine under `{engine}/`, such as `{engine}/helpers/new-clones.ts`. A gates file written before 1.0.1 names it under `{engine}/src/helpers/`, which still works;
 2. a script of the repo by its path, run on the interpreter of its extension: `.ts`, `.js` and `.mjs` on Node, `.py` on `python3`;
 3. a package of the repo's `node_modules`, run through its command on Node, such as `eslint`;
 4. a program: by its path in the repo, such as `.venv/bin/ruff`, or by its name on the `PATH`, such as `go`, `gofmt` or `ruff`.
@@ -200,7 +200,7 @@ What the engine tells the agent has a default, and a repo words it again without
       "name": "no-new-clones",
       "severity": "error",
       "files": "\\.(ts|tsx)$",
-      "run": ["{engine}/src/helpers/new-clones.ts", "{turn}"],
+      "run": ["{engine}/helpers/new-clones.ts", "{turn}"],
       "prompt": { "replace": "New clones: factor out when both sides are yours, else waive and name the file." }
     }
   ]

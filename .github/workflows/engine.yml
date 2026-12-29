@@ -2,7 +2,7 @@ name: Engine
 
 # The plugin holds the engine built for each platform, in engine/, with the list of the checksums of the builds and
 # the mark of the Rust code they were built from. When a push changes that code, this workflow builds the four again
-# and commits them to the branch. A push that leaves rust/ as it was builds nothing.
+# and commits them to the branch. A push that leaves that code as it was builds nothing.
 on:
   push:
     branches: ["**"]
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 jobs:
-  # The builds are stale when their mark is not the tree of rust/ of the pushed commit.
+  # The builds are stale when their mark is not the one of the Rust code of the pushed commit: see mark.sh.
   mark:
     runs-on: ubuntu-26.04
     outputs:
@@ -28,7 +28,7 @@ jobs:
       - name: Compare the mark of the builds with the Rust code
         id: mark
         run: |
-          if [ "$(cat engine/SOURCE 2>/dev/null)" = "$(git rev-parse HEAD:rust)" ]; then
+          if [ "$(cat engine/SOURCE 2>/dev/null)" = "$(sh .github/mark.sh)" ]; then
             echo "stale=false" >> "$GITHUB_OUTPUT"
           else
             echo "stale=true" >> "$GITHUB_OUTPUT"
@@ -56,8 +56,8 @@ jobs:
         run: |
           rustup toolchain install 1.96.0 --profile minimal --target "${{ matrix.target }}"
           rustup default 1.96.0
-          cargo build --release --locked --manifest-path rust/Cargo.toml --target "${{ matrix.target }}"
-          cp "rust/target/${{ matrix.target }}/release/deterministic-gates" "$BUILD"
+          cargo build --release --locked --target "${{ matrix.target }}"
+          cp "target/${{ matrix.target }}/release/deterministic-gates" "$BUILD"
 
       - name: Check the build is linked statically
         if: matrix.system == 'linux'
@@ -96,7 +96,7 @@ jobs:
         run: |
           chmod +x engine/deterministic-gates-*
           (cd engine && sha256sum deterministic-gates-* > SHA256SUMS && cat SHA256SUMS)
-          git rev-parse HEAD:rust > engine/SOURCE
+          sh .github/mark.sh > engine/SOURCE
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add engine

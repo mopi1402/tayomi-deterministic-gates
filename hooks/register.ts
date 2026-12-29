@@ -2,7 +2,7 @@
 // the MessageDisplay hook never sees again. The rest of the chain, a mod that draws views among it, gets the text
 // already clean. Display only: the stored message, the one the stop reads, keeps them.
 import type { Register } from "claude-code";
-import { hideWaives } from "../src/core/waive-line.ts";
+import { hideWaives } from "./waive-line.ts";
 
 export const register: Register = (on) => {
   on("ui.render", { component: "AssistantMessage" }, ($, e, next) => {

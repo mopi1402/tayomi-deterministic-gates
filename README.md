@@ -14,7 +14,7 @@ The engine works with any agent that speaks the hook protocol Claude Code and Co
 
 - macOS or Linux, on arm64 or on x64. There is no build for Windows.
 - git.
-- Node 24.2 or later, for some gates of the TypeScript and Angular catalogs, and for `check` in a CI. A Go or a Python repo needs no Node.
+- Node 24.2 or later, for some gates of the TypeScript and Angular catalogs. A Go or a Python repo needs no Node.
 - The tool of each gate you configure, such as `go` or `eslint`.
 
 [docs/requirements.md](docs/requirements.md) gives what each environment needs, an agent, a CI or a git hook, with examples per technology.
@@ -144,7 +144,7 @@ pnpm check
 pnpm integration
 ```
 
-This repo runs under its own gates, in its `.gates.json`, and no gate runs a whole test suite at the end of a turn: that is what `pnpm check`, `pnpm integration` and `node src/cli.ts check` are for.
+This repo runs under its own gates, in its `.gates.json`, and no gate runs a whole test suite at the end of a turn: that is what `pnpm check`, `pnpm integration` and `sh hooks/launcher.sh check` are for.
 
 `integration/` holds a sample project per catalog. The integration tests play an agent's turn on each, with no agent and no model: a clean change passes every gate, and each gate catches the fault written for it. A gate whose tool is not installed fails its test, with how to install it: every tool the catalogs require is needed. To add a gate to a catalog, edit its file, write its fault, and run `pnpm catalog` to regenerate the page.
 

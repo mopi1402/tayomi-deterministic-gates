@@ -54,7 +54,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: cargo build --release --manifest-path rust/Cargo.toml
-      - run: cargo test --manifest-path rust/Cargo.toml
+      - run: cargo build --release
+      - run: cargo test
       # Through the launcher, on the engine built above.
       - run: pnpm integration

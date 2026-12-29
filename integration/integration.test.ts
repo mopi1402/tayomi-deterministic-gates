@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { CATALOG_DIR, type Entry, readCatalogs } from "../src/catalog/catalog.ts";
+import { CATALOG_DIR, type Entry, readCatalogs } from "../scripts/catalog.ts";
 import { hook } from "./hook-command.ts";
 
 // Each sample project is checked with the gates of its catalog, by the plugin as it is in this folder: the test

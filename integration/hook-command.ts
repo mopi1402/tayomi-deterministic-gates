@@ -76,9 +76,9 @@ let engine: string | undefined;
 /** The engine, built from the sources of this folder, once. */
 function built(): string {
   if (engine === undefined) {
-    const manifest = join(PLUGIN, "rust", "Cargo.toml");
+    const manifest = join(PLUGIN, "Cargo.toml");
     execFileSync("cargo", ["build", "--release", "--quiet", "--manifest-path", manifest], { stdio: "inherit" });
-    engine = join(PLUGIN, "rust", "target", "release", "deterministic-gates");
+    engine = join(PLUGIN, "target", "release", "deterministic-gates");
   }
   return engine;
 }
@@ -94,7 +94,7 @@ export const BUILD = `deterministic-gates-${process.platform}-${process.arch}`;
 export function installed(manifest?: string): string {
   const plugin = folder();
   cpSync(join(PLUGIN, "hooks"), join(plugin, "hooks"), { recursive: true });
-  for (const linked of ["src", "catalog", "node_modules"]) symlinkSync(join(PLUGIN, linked), join(plugin, linked));
+  for (const linked of ["helpers", "catalog", "node_modules"]) symlinkSync(join(PLUGIN, linked), join(plugin, linked));
   if (manifest === undefined) copyFileSync(join(PLUGIN, "package.json"), join(plugin, "package.json"));
   else writeFileSync(join(plugin, "package.json"), manifest);
   mkdirSync(join(plugin, "engine"));

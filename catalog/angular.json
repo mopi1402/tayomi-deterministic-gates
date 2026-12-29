@@ -24,7 +24,7 @@
         "files": "\\.(ts|html|css)$",
         "run": ["@angular/cli", "test", "--watch=false"],
         "watch": {
-          "run": ["{engine}/src/helpers/angular-watch.ts"],
+          "run": ["{engine}/helpers/angular-watch.ts"],
           "cycleStart": "Changes detected\\. Rebuilding",
           "cycleEnd": "Test run finished with success|bundle generation failed",
           "failed": "^FAIL |bundle generation failed",
@@ -102,7 +102,7 @@
         "severity": "error",
         "files": "(\\.(ts|html)|(^|/)tsconfig[^/]*\\.json)$",
         "run": [
-          "{engine}/src/helpers/angular-errors.ts",
+          "{engine}/helpers/angular-errors.ts",
           "-p",
           "tsconfig.app.json",
           "--strictNullChecks",
@@ -112,7 +112,7 @@
         "lineKey": "^((?<file>.+?): error (?:TS|NG)\\d+) at [^\\t]*",
         "watch": {
           "run": [
-            "{engine}/src/helpers/angular-errors.ts",
+            "{engine}/helpers/angular-errors.ts",
             "--watch",
             "-p",
             "tsconfig.app.json",

@@ -22,8 +22,14 @@
     {
       "name": "related-node-tests",
       "severity": "error",
-      "files": "^src/.*\\.ts$",
-      "run": ["{engine}/src/helpers/related-tests.ts", "--require-tests", "--tests", "^src/.*\\.test\\.ts$", "{files}"]
+      "files": "^(helpers/|scripts/|hooks/waive-line).*\\.ts$",
+      "run": [
+        "{engine}/src/helpers/related-tests.ts",
+        "--require-tests",
+        "--tests",
+        "^(helpers/|scripts/|hooks/waive-line).*\\.test\\.ts$",
+        "{files}"
+      ]
     },
     {
       "name": "no-new-clones",
@@ -42,7 +48,7 @@
     {
       "name": "no-new-suppressions",
       "severity": "error",
-      "files": "^(?!src/helpers/new-suppressions|src/helpers/new-crap\\.test|src/core/report\\.|integration/).*\\.ts$",
+      "files": "^(?!helpers/new-crap\\.test|integration/).*\\.ts$",
       "run": ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"]
     }
   ]

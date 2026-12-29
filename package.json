@@ -12,32 +12,14 @@
     "type": "git",
     "url": "git+https://github.com/mopi1402/tayomi-deterministic-gates.git"
   },
-  "keywords": [
-    "coding-agents",
-    "quality-gates",
-    "backpressure",
-    "claude-code",
-    "codex",
-    "hooks"
-  ],
   "engines": {
     "node": ">=24.2"
   },
   "packageManager": "pnpm@10.4.0",
-  "files": [
-    ".claude-plugin",
-    ".codex-plugin",
-    "catalog",
-    "dist",
-    "hooks",
-    "src",
-    "!src/**/*.test.ts"
-  ],
   "scripts": {
-    "catalog": "node src/catalog/catalog.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "check": "tsc && prettier --check . && node --test \"src/**/*.test.ts\"",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "catalog": "node scripts/catalog.ts",
+    "check": "tsc && prettier --check . && node --test \"helpers/**/*.test.ts\" \"scripts/*.test.ts\" \"hooks/*.test.ts\"",
+    "test": "node --test \"helpers/**/*.test.ts\" \"scripts/*.test.ts\" \"hooks/*.test.ts\"",
     "integration": "node --test \"integration/*.test.ts\""
   },
   "devDependencies": {
@@ -47,7 +29,5 @@
     "prettier": "3.9.10",
     "typescript": "6.0.3"
   },
-  "bin": {
-    "deterministic-gates": "dist/src/cli.js"
-  }
+  "private": true
 }

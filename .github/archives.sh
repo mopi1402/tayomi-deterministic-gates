@@ -18,12 +18,12 @@ for build in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
   # The engine reads the version of the plugin there, and Node reads there that the scripts are modules.
   cp "$plugin/package.json" "$folder/package.json"
   # The scripts and what they import, without their tests.
-  for part in core helpers; do
-    mkdir -p "$folder/src/$part"
-    for file in "$plugin/src/$part"/*.ts; do
+  for part in helpers helpers/core; do
+    mkdir -p "$folder/$part"
+    for file in "$plugin/$part"/*.ts; do
       case $file in
         *.test.ts | */testing.ts) ;;
-        *) cp "$file" "$folder/src/$part/" ;;
+        *) cp "$file" "$folder/$part/" ;;
       esac
     done
   done

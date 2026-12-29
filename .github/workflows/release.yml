@@ -1,7 +1,7 @@
 name: Release
 
 # A release is refused when the builds of the engine the plugin holds are not the ones of its code: the Engine
-# workflow commits them when a push changes rust/, and nothing is built here. Once they are checked, the release
+# workflow commits them when a push changes the Rust code, and nothing is built here. Once they are checked, the release
 # gets one archive for each platform, for a machine that has no plugin, such as a CI.
 on:
   release:
@@ -29,7 +29,7 @@ jobs:
 
       - name: Check the builds were made from the Rust code of this commit
         run: |
-          test "$(cat engine/SOURCE)" = "$(git rev-parse HEAD:rust)" || { echo "The builds in engine/ are not the ones of rust/."; exit 1; }
+          test "$(cat engine/SOURCE)" = "$(sh .github/mark.sh)" || { echo "The builds in engine/ are not the ones of the Rust code."; exit 1; }
 
       - name: Check the four builds are there, executable, and match the list of their checksums
         run: |

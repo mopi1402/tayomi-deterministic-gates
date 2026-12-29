@@ -64,7 +64,7 @@ summary { cursor: pointer; color: var(--muted); }
   ],
   &quot;watch&quot;: {
     &quot;run&quot;: [
-      &quot;{engine}/src/helpers/angular-watch.ts&quot;
+      &quot;{engine}/helpers/angular-watch.ts&quot;
     ],
     &quot;cycleStart&quot;: &quot;Changes detected\\. Rebuilding&quot;,
     &quot;cycleEnd&quot;: &quot;Test run finished with success|bundle generation failed&quot;,
@@ -135,7 +135,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>angular/no-new-strict-errors</code></h3>
 <p>Fails on the strict errors the turn added, in the TypeScript and in the templates, never on the ones already there, for a project that turned strict options off: it compiles the application through the API of the Angular compiler, with strictTemplates and each option of TypeScript its run lists forced on top of the project's own. Add or remove an option there, written as tsc takes it: one TypeScript does not know is refused. On an Angular project, it stands for the no-new-strict-errors of the TypeScript catalog, which reads no template. The compiler stays between turns and checks again when asked, reusing what it compiled: it is asked through its tsconfig, the one of -p. The build gate checks with the project's own options. An error is not new when moved, or reported with the same message in another file the turn did not change, or on a changed line as long as its file has no more errors of its code than at the turn start. It checks tsconfig.app.json: give its -p, and its watch.sync, the tsconfig of the application.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/angular-errors.ts -p tsconfig.app.json --strictNullChecks --strictPropertyInitialization</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/angular-errors.ts -p tsconfig.app.json --strictNullChecks --strictPropertyInitialization</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.(ts|html)|(^|/)tsconfig[^/]*\.json)$</code></dd>
 <dt>Fails on</dt><dd>only the output lines the turn added</dd><dt>Requires</dt><dd><ul><li><code>@angular/compiler-cli</code>: npm install --save-dev @angular/compiler-cli</li><li><code>typescript</code>: npm install --save-dev typescript</li></ul></dd>
 </dl>
@@ -144,7 +144,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.(ts|html)|(^|/)tsconfig[^/]*\\.json)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/angular-errors.ts&quot;,
+    &quot;{engine}/helpers/angular-errors.ts&quot;,
     &quot;-p&quot;,
     &quot;tsconfig.app.json&quot;,
     &quot;--strictNullChecks&quot;,
@@ -154,7 +154,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;lineKey&quot;: &quot;^((?&lt;file&gt;.+?): error (?:TS|NG)\\d+) at [^\\t]*&quot;,
   &quot;watch&quot;: {
     &quot;run&quot;: [
-      &quot;{engine}/src/helpers/angular-errors.ts&quot;,
+      &quot;{engine}/helpers/angular-errors.ts&quot;,
       &quot;--watch&quot;,
       &quot;-p&quot;,
       &quot;tsconfig.app.json&quot;,
@@ -283,7 +283,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>go/no-new-suppressions</code></h3>
 <p>Fails on the rule suppressions the turn added, never on the ones already there: nolint and go:nolint. The cheapest green is to silence the rule, and this is the gate that refuses it.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/new-suppressions.ts {turn} {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-suppressions.ts {turn} {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.go$</code></dd>
 <dt>Requires</dt><dd><ul></ul></dd>
 </dl>
@@ -292,7 +292,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.go$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/new-suppressions.ts&quot;,
+    &quot;{engine}/helpers/new-suppressions.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
   ]
@@ -345,7 +345,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>python/no-new-suppressions</code></h3>
 <p>Fails on the rule suppressions the turn added, never on the ones already there: noqa, type: ignore, pylint: disable, fmt: off, nosec, no cover. The cheapest green is to silence the rule, and this is the gate that refuses it.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/new-suppressions.ts {turn} {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-suppressions.ts {turn} {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.py$</code></dd>
 <dt>Requires</dt><dd><ul></ul></dd>
 </dl>
@@ -354,7 +354,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.py$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/new-suppressions.ts&quot;,
+    &quot;{engine}/helpers/new-suppressions.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
   ]
@@ -446,7 +446,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/typecheck</code></h3>
 <p>Type-checks the project with tsc, since a change in one file can break the types of another, and writes no JavaScript. Incremental: tsc keeps what it learnt under node_modules/.cache and re-checks only what the changed files reach. Refused when tsconfig.json only references others, as in an Angular project, since tsc would check no file: give it -p and a tsconfig.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/tsc.ts --pretty false --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gates/tsbuildinfo</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/tsc.ts --pretty false --noEmit --incremental --tsBuildInfoFile node_modules/.cache/gates/tsbuildinfo</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.(ts|tsx)|^tsconfig\.json)$</code></dd>
 <dt>Requires</dt><dd><ul><li><code>typescript</code>: npm install --save-dev typescript</li></ul></dd>
 </dl>
@@ -455,7 +455,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.(ts|tsx)|^tsconfig\\.json)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/tsc.ts&quot;,
+    &quot;{engine}/helpers/tsc.ts&quot;,
     &quot;--pretty&quot;,
     &quot;false&quot;,
     &quot;--noEmit&quot;,
@@ -513,7 +513,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/related-node-tests</code></h3>
 <p>Runs only the node:test tests that import a changed file, directly or not, for a repo that tests with Node itself. Node has no related mode: the helper follows the imports. It finds the tests by Node's own naming; --tests &lt;regex&gt; narrows it, and --require-tests also fails on a changed file no test reaches, which the related tests alone pass in silence.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/related-tests.ts {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/related-tests.ts {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.(ts|mts|cts|js|mjs|cjs)$</code></dd>
 <dt>Requires</dt><dd><ul></ul></dd>
 </dl>
@@ -522,7 +522,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.(ts|mts|cts|js|mjs|cjs)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/related-tests.ts&quot;,
+    &quot;{engine}/helpers/related-tests.ts&quot;,
     &quot;{files}&quot;
   ]
 }</code></pre></details>
@@ -531,7 +531,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/no-new-clones</code></h3>
 <p>Fails on the copy-pasted blocks the turn added, never on the ones already there. An agent that misses an existing helper writes a second one, and the two drift apart.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/new-clones.ts {turn}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-clones.ts {turn}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.(ts|tsx)$</code></dd>
 <dt>Requires</dt><dd><ul><li><code>jscpd</code>: npm install --save-dev jscpd</li></ul></dd>
 </dl>
@@ -540,7 +540,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.(ts|tsx)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/new-clones.ts&quot;,
+    &quot;{engine}/helpers/new-clones.ts&quot;,
     &quot;{turn}&quot;
   ]
 }</code></pre></details>
@@ -549,7 +549,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/no-new-crap</code></h3>
 <p>Fails on a function with many branches that its tests do not run: the one a review finds ten tickets later, when the fix is a refactoring. The score of a function is complexity² × (1 − coverage)³ + complexity, from the complexity ESLint counts with the config of the repo, and the coverage of the Vitest tests that reach the changed files. A function above 30 is refused only when the turn made it so: it is new, or the turn added a branch to it. An old one the turn only edited or moved is left, and a renamed one counts as new. The report says to split the function or to test it. --max &lt;n&gt; names another limit. The whole check scores every function of the repo.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/new-crap.ts {turn} {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-crap.ts {turn} {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>^(?!.*\.(test|spec)\.).*\.(ts|tsx)$</code></dd>
 <dt>Requires</dt><dd><ul><li><code>eslint</code>: npm install --save-dev eslint</li><li><code>vitest</code>: npm install --save-dev vitest</li><li><code>@vitest/coverage-v8</code>: npm install --save-dev @vitest/coverage-v8</li></ul></dd>
 </dl>
@@ -558,7 +558,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;^(?!.*\\.(test|spec)\\.).*\\.(ts|tsx)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/new-crap.ts&quot;,
+    &quot;{engine}/helpers/new-crap.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
   ]
@@ -568,7 +568,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/no-new-strict-errors</code></h3>
 <p>Type-checks the project with strictNullChecks and strictPropertyInitialization on, and fails only on the errors the turn added: a project that turned them off, with more errors than it can fix at once, stops growing new ones. An error is told by its file, code and source line, since tsc prints the types of a message otherwise from one compilation to the next: one a change moves to another line is not new, nor one tsc reports with the same message in another file the turn did not change, nor one on a line the turn changed, as long as its file has no more errors of its code than at the turn start. The agent still reads the message. tsc keeps watching between turns; without the watch, it runs at each prompt and stop instead. Refused when tsconfig.json only references others, as in an Angular project, since tsc would check no file: give it -p and a tsconfig. The whole check counts every error. The watch is asked for a cycle through tsconfig.json: with -p, give its watch.sync the same tsconfig.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/type-errors.ts --strictNullChecks --strictPropertyInitialization</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/type-errors.ts --strictNullChecks --strictPropertyInitialization</code></dd>
 <dt>When the turn changes</dt><dd><code>(\.(ts|tsx)|^tsconfig.*\.json)$</code></dd>
 <dt>Fails on</dt><dd>only the output lines the turn added</dd><dt>Requires</dt><dd><ul><li><code>typescript</code>: npm install --save-dev typescript</li></ul></dd>
 </dl>
@@ -577,7 +577,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(\\.(ts|tsx)|^tsconfig.*\\.json)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/type-errors.ts&quot;,
+    &quot;{engine}/helpers/type-errors.ts&quot;,
     &quot;--strictNullChecks&quot;,
     &quot;--strictPropertyInitialization&quot;
   ],
@@ -585,7 +585,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;lineKey&quot;: &quot;^((?&lt;file&gt;.+?): error TS\\d+) at [^\\t]*&quot;,
   &quot;watch&quot;: {
     &quot;run&quot;: [
-      &quot;{engine}/src/helpers/type-errors.ts&quot;,
+      &quot;{engine}/helpers/type-errors.ts&quot;,
       &quot;--watch&quot;,
       &quot;--strictNullChecks&quot;,
       &quot;--strictPropertyInitialization&quot;
@@ -641,7 +641,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/no-new-suppressions</code></h3>
 <p>Fails on the rule suppressions the turn added, never on the ones already there: eslint-disable, @ts-ignore, @ts-expect-error, @ts-nocheck, prettier-ignore, biome-ignore, stylelint-disable. The cheapest green is to silence the rule, and this is the gate that refuses it.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/new-suppressions.ts {turn} {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-suppressions.ts {turn} {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>\.(ts|tsx|js|jsx|mjs|cjs|css|scss)$</code></dd>
 <dt>Requires</dt><dd><ul></ul></dd>
 </dl>
@@ -650,7 +650,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;\\.(ts|tsx|js|jsx|mjs|cjs|css|scss)$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/new-suppressions.ts&quot;,
+    &quot;{engine}/helpers/new-suppressions.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
   ]
@@ -660,7 +660,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/no-new-bulk-suppressions</code></h3>
 <p>Fails when the turn raised a count of an ESLint suppressions file, the one eslint --suppress-all writes: every violation of now goes into it, and the lint turns green with no comment in the code. A file the turn created or moved may take over the counts that left another, as long as the file holds no more of the rule than before: any other count that rises fails. Give its files the suppressions file of the repo, wherever --suppressions-location puts it.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/bulk-suppressions.ts {turn} {files}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/bulk-suppressions.ts {turn} {files}</code></dd>
 <dt>When the turn changes</dt><dd><code>(^|/)eslint-suppressions\.json$</code></dd>
 <dt>Requires</dt><dd><ul></ul></dd>
 </dl>
@@ -669,7 +669,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;(^|/)eslint-suppressions\\.json$&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/bulk-suppressions.ts&quot;,
+    &quot;{engine}/helpers/bulk-suppressions.ts&quot;,
     &quot;{turn}&quot;,
     &quot;{files}&quot;
   ]
@@ -679,7 +679,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/lint-config</code></h3>
 <p>Fails when the ESLint config left its reference: the rules ESLint ends up with for a file, once every preset and override is applied, compared with eslint.reference.json. An agent that cannot fix a violation weakens the rule in the config, and lint and no-new-crap go blind with no gate turning red. Any difference is refused: a rule turned off, lowered, given other options, removed or added. Give it one file per kind the config tells apart, such as a source and a test, in place of src/index.ts: the file need not exist. With no reference, the gate fails with the command that writes one, and --reference names another file. The helper writes the reference, as a package manager writes a lockfile: leave it out of Prettier, in .prettierignore. A reference the turn wrote again holds from the next turn: the agent restores the config, or waives with the reason when you asked for the change. Under check, the reference is the one of the working tree.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/config-reference.ts eslint {turn} src/index.ts</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/config-reference.ts eslint {turn} src/index.ts</code></dd>
 <dt>When the turn changes</dt><dd><code>^</code></dd>
 <dt>Requires</dt><dd><ul><li><code>eslint</code>: npm install --save-dev eslint</li></ul></dd>
 </dl>
@@ -688,7 +688,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;^&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/config-reference.ts&quot;,
+    &quot;{engine}/helpers/config-reference.ts&quot;,
     &quot;eslint&quot;,
     &quot;{turn}&quot;,
     &quot;src/index.ts&quot;
@@ -699,7 +699,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h3><code>typescript/typecheck-config</code></h3>
 <p>Fails when the tsconfig left its reference: the compiler options tsc ends up with, once every extends is applied, compared with tsconfig.reference.json. An agent that cannot fix a type error turns strict off, and typecheck goes blind with no gate turning red. Any difference is refused: an option changed, removed or added. A file added to the project is not one. With no reference, the gate fails with the command that writes one; -p names another tsconfig, and --reference another file. The helper writes the reference, as a package manager writes a lockfile: leave it out of Prettier, in .prettierignore. A reference the turn wrote again holds from the next turn: the agent restores the config, or waives with the reason when you asked for the change. Under check, the reference is the one of the working tree.</p>
 <dl>
-<dt>Runs</dt><dd><code>{engine}/src/helpers/config-reference.ts tsc {turn}</code></dd>
+<dt>Runs</dt><dd><code>{engine}/helpers/config-reference.ts tsc {turn}</code></dd>
 <dt>When the turn changes</dt><dd><code>^</code></dd>
 <dt>Requires</dt><dd><ul><li><code>typescript</code>: npm install --save-dev typescript</li></ul></dd>
 </dl>
@@ -708,7 +708,7 @@ summary { cursor: pointer; color: var(--muted); }
   &quot;severity&quot;: &quot;error&quot;,
   &quot;files&quot;: &quot;^&quot;,
   &quot;run&quot;: [
-    &quot;{engine}/src/helpers/config-reference.ts&quot;,
+    &quot;{engine}/helpers/config-reference.ts&quot;,
     &quot;tsc&quot;,
     &quot;{turn}&quot;
   ]

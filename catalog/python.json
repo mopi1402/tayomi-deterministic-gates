@@ -39,7 +39,7 @@
         "name": "no-new-suppressions",
         "severity": "error",
         "files": "\\.py$",
-        "run": ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"]
+        "run": ["{engine}/helpers/new-suppressions.ts", "{turn}", "{files}"]
       }
     }
   ]

@@ -36,7 +36,7 @@ No hook blocks the agent, and the gates never pass for green: you read one line 
 
 ## Node
 
-The engine itself needs no Node, and runs the `no-new-suppressions` gate itself: a Go or a Python repo needs no Node at all. Node 24.2 or later is needed by the other gates that run a script of the engine, the ones whose `run` starts with `{engine}/src/helpers/`:
+The engine itself needs no Node, and runs the `no-new-suppressions` gate itself: a Go or a Python repo needs no Node at all. Node 24.2 or later is needed by the other gates that run a script of the engine, the ones whose `run` starts with `{engine}/helpers/`:
 
 | Catalog    | Gates that need Node 24.2                                                                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,8 +125,9 @@ Copy the gates of both catalogs into the one `.gates.json`: the machine needs wh
 
 The job runs `check --since` on what the branch brings.
 
-| Needed on the runner                          | For                |
-| --------------------------------------------- | ------------------ |
-| Node 24.2 or later                            | the command itself |
-| every tool the gates of `.gates.json` name    | the gates          |
-| the whole history, or the base commit fetched | `--since`          |
+| Needed on the runner                          | For                                  |
+| --------------------------------------------- | ------------------------------------ |
+| the archive of the release for its platform   | the command itself                   |
+| Node 24.2 or later                            | the gates listed under [Node](#node) |
+| every tool the gates of `.gates.json` name    | the gates                            |
+| the whole history, or the base commit fetched | `--since`                            |
