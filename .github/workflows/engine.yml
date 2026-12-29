@@ -40,7 +40,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { system: darwin, processor: arm64, runner: macos-26, target: aarch64-apple-darwin }
+          - { system: darwin, processor: arm64, runner: macos-15, target: aarch64-apple-darwin }
           - { system: darwin, processor: x64, runner: macos-26-intel, target: x86_64-apple-darwin }
           # The musl targets link statically: the build runs whatever the distribution.
           - { system: linux, processor: x64, runner: ubuntu-26.04, target: x86_64-unknown-linux-musl }
