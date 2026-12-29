@@ -114,7 +114,7 @@ The two gates files alone: an agent that edits `.gates.json` or `.gates.local.js
 
 ## The whole check
 
-`npx @tayomi/deterministic-gates check` runs every gate on every file of the repo that matches, committed or not, as if one turn had written it all: a compared gate counts every line of its report. The summary and the failed reports print. The command exits with 1 when a gate fails or is out of time, since a CI must never pass on a gate that judged nothing, and with 2 when it cannot run: outside git, without a gates file, or with one it cannot read.
+`deterministic-gates check`, with the engine [a release holds](requirements.md#in-a-ci-or-a-git-hook), runs every gate on every file of the repo that matches, committed or not, as if one turn had written it all: a compared gate counts every line of its report. The summary and the failed reports print. The command exits with 1 when a gate fails or is out of time, since a CI must never pass on a gate that judged nothing, and with 2 when it cannot run: outside git, without a gates file, or with one it cannot read.
 
 `check --since <rev>` judges only what changed between a commit and the working tree, committed or not, untracked files included and ignored ones left out: every gate runs on the files that differ, with that commit as `{turn}`. It is the check of a branch, where the whole check is red on the old problems of a repo. A compared gate has no report as of that commit: it is not judged, the summary names it, and it changes nothing to the exit code. A `<rev>` git does not know exits with 2, as in a shallow clone that does not hold the commit.
 

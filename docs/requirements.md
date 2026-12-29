@@ -52,13 +52,21 @@ A gate that runs a tool written for Node, such as `eslint` or `vitest`, needs th
 
 ## In a CI or a git hook
 
-Outside an agent there is no plugin: the `check` command comes from the npm package.
+Outside an agent there is no plugin: each release holds the engine as one archive for each platform, `linux-x64`, `linux-arm64`, `darwin-arm64` and `darwin-x64`. An archive unpacks as one folder, `deterministic-gates/`, with the engine and the scripts the gates of the catalog name.
 
 ```
-npx @tayomi/deterministic-gates check --since "$(git merge-base origin/main HEAD)"
+curl -fsSL https://github.com/mopi1402/tayomi-deterministic-gates/releases/latest/download/deterministic-gates-linux-x64.tar.gz | tar xz
+./deterministic-gates/deterministic-gates check --since "$(git merge-base origin/main HEAD)"
 ```
 
-- Node 24.2 or later, whatever the gates: the npm package holds the stable version, whose engine runs on Node. The beta is not on npm.
+In an image, unpack it once as the image is built, and the job downloads nothing:
+
+```dockerfile
+RUN curl -fsSL https://github.com/mopi1402/tayomi-deterministic-gates/releases/download/v1.0.0/deterministic-gates-linux-x64.tar.gz | tar xz -C /opt
+```
+
+- No Node for the engine, and no library of the system: the Linux builds run on any image, Alpine too. A gate that names a script of the catalog under `{engine}/` needs Node 24.2 or later, as in a session.
+- A version of your choice: replace `latest/download` with `download/v1.0.0`. The release holds `SHA256SUMS`, the checksums of its archives.
 - The tool of each gate, installed on the runner as on a developer's machine.
 - The commit given to `--since`, present in the clone. A CI that clones only the last commits, as GitLab does, needs `GIT_DEPTH: 0` on the job, or a `git fetch` of the base before.
 

@@ -8,8 +8,6 @@ CI stays the authority for slow and full checks. The gates catch what the agent 
 
 ## Install
 
-This branch holds the beta of 1.0, where the engine is a Rust program and no longer a Node one. The stable version is on [main](https://github.com/mopi1402/tayomi-deterministic-gates/tree/main).
-
 The engine works with any agent that speaks the hook protocol Claude Code and Codex share: one hook runs as a session starts, one as a prompt arrives, another as the agent stops. It does nothing outside git or in a repo with no gates file.
 
 ### Requirements
@@ -24,7 +22,7 @@ The engine works with any agent that speaks the hook protocol Claude Code and Co
 ### Claude Code
 
 ```
-/plugin marketplace add mopi1402/tayomi-deterministic-gates#beta
+/plugin marketplace add mopi1402/tayomi-deterministic-gates
 /plugin install deterministic-gates@tayomi-deterministic-gates
 ```
 
@@ -34,7 +32,7 @@ To enable it for one repo only, declare the marketplace and the plugin in that r
 {
   "extraKnownMarketplaces": {
     "tayomi-deterministic-gates": {
-      "source": { "source": "github", "repo": "mopi1402/tayomi-deterministic-gates", "ref": "beta" }
+      "source": { "source": "github", "repo": "mopi1402/tayomi-deterministic-gates" }
     }
   },
   "enabledPlugins": { "deterministic-gates@tayomi-deterministic-gates": true }
@@ -44,7 +42,7 @@ To enable it for one repo only, declare the marketplace and the plugin in that r
 ### Codex
 
 ```
-codex plugin marketplace add mopi1402/tayomi-deterministic-gates --ref beta
+codex plugin marketplace add mopi1402/tayomi-deterministic-gates
 codex plugin add deterministic-gates@tayomi-deterministic-gates
 ```
 
@@ -126,12 +124,15 @@ Each stop ends with a summary, such as:
 
 [docs/turn.md](docs/turn.md) draws the rest: where the start comes from, how a compared gate reads its report, what the engine keeps between turns, and what the lock covers.
 
-To check what a branch brings, in a pre-push hook or in CI, give `check` the commit the branch starts from, such as the base of a merge request:
+To check what a branch brings, in a pre-push hook or in CI, take the engine of the machine from the last release and give `check` the commit the branch starts from, such as the base of a merge request:
 
 ```
-npx @tayomi/deterministic-gates check --since "$(git merge-base origin/main HEAD)"
-npx @tayomi/deterministic-gates check --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+curl -fsSL https://github.com/mopi1402/tayomi-deterministic-gates/releases/latest/download/deterministic-gates-linux-x64.tar.gz | tar xz
+./deterministic-gates/deterministic-gates check --since "$(git merge-base origin/main HEAD)"
+./deterministic-gates/deterministic-gates check --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
 ```
+
+There is an archive for `linux-x64`, `linux-arm64`, `darwin-arm64` and `darwin-x64`: see [in a CI or a git hook](docs/requirements.md#in-a-ci-or-a-git-hook).
 
 Every gate runs on the files that differ between that commit and the working tree, so a file not committed yet counts, an untracked one too, and the command exits with 1 when a gate fails. The commit must be in the clone: a CI that clones only the last commits, as GitLab does, needs `GIT_DEPTH: 0` on the job, or a `git fetch` of the base before, else the command exits with 2. Without `--since`, it checks the whole repo, as before adopting the gates. With `--format json`, it prints each gate and its status for a tool to read: see [the whole check](docs/turn.md#the-whole-check).
 

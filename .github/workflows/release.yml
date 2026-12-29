@@ -1,17 +1,22 @@
 name: Release
 
 # A release is refused when the builds of the engine the plugin holds are not the ones of its code: the Engine
-# workflow commits them when a push changes rust/, and nothing is built or attached here.
+# workflow commits them when a push changes rust/, and nothing is built here. Once they are checked, the release
+# gets one archive for each platform, for a machine that has no plugin, such as a CI.
 on:
   release:
     types: [published]
 
+# Read only by default: the job alone asks for more.
 permissions:
   contents: read
 
 jobs:
   builds:
     runs-on: ubuntu-26.04
+    permissions:
+      # To attach the archives to the release.
+      contents: write
     steps:
       # Each action is pinned to the commit of its release: a tag can be moved to other code, a commit cannot.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,3 +39,11 @@ jobs:
             grep -q "  deterministic-gates-${build}\$" SHA256SUMS || { echo "deterministic-gates-${build} is not on SHA256SUMS."; exit 1; }
           done
           sha256sum --check --strict SHA256SUMS
+
+      # An archive holds the build of a platform and the scripts the gates of the catalog name: see archives.sh.
+      - name: Attach an archive for each platform, and the list of their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sh .github/archives.sh "${RUNNER_TEMP}/archives"
+          gh release upload "${GITHUB_REF_NAME}" "${RUNNER_TEMP}"/archives/* --clobber

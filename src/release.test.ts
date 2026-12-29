@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { commitAll, tempRepo, writeFiles, writeGates } from "./testing.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -53,5 +54,37 @@ describe("the builds of the engine", () => {
       "deterministic-gates-linux-x64",
     ]);
     assert.deepEqual(started(builds).sort(), [...builds].sort());
+  });
+});
+
+// The archive a release holds for this machine, unpacked in a folder of its own: the engine of a CI, with no plugin.
+function unpacked(work: string): string {
+  execFileSync("sh", [join(ROOT, ".github/archives.sh"), join(work, "archives")]);
+  const machine = execFileSync("uname", ["-sm"], { encoding: "utf8" }).trim();
+  const build = started(committed())[MACHINES.indexOf(machine)] ?? "";
+  execFileSync("tar", ["-xzf", join(work, "archives", `${build}.tar.gz`), "-C", work]);
+  return join(work, "deterministic-gates/deterministic-gates");
+}
+
+describe("the archive of a release", () => {
+  test("checks a repo with a gate that names a script of the catalog, with no plugin on the machine", () => {
+    const work = mkdtempSync(join(tmpdir(), "gates-archive-"));
+    const repo = tempRepo();
+    try {
+      writeGates(repo, {
+        name: "no-new-bulk-suppressions",
+        severity: "error",
+        files: "eslint-suppressions\\.json$",
+        run: ["{engine}/src/helpers/bulk-suppressions.ts", "{turn}", "{files}"],
+      });
+      writeFiles(repo, { "eslint-suppressions.json": '{"a.ts":{"no-console":{"count":1}}}' });
+      commitAll(repo, "one suppression");
+      writeFiles(repo, { "eslint-suppressions.json": '{"a.ts":{"no-console":{"count":3}}}' });
+      const checked = spawnSync(unpacked(work), ["check", "--since", "HEAD"], { cwd: repo, encoding: "utf8" });
+      assert.match(checked.stdout, /a\.ts: no-console 1 -> 3/);
+      assert.equal(checked.status, 1);
+    } finally {
+      for (const folder of [work, repo]) rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
