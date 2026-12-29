@@ -220,13 +220,14 @@ fn judges_a_change_the_watch_missed_when_a_change_of_another_file_opens_the_cycl
     events(&repo, 1);
     write_file(&repo, "a.ts", "broken");
     // Another gate, or another session, keeps changing a file meanwhile: the watch opens a cycle for it, which is
-    // no answer to a touch the watch did not see.
+    // no answer to a touch the watch did not see. Not faster than the supervisor of the watch records cycles on a slow
+    // disk: a watch that cycles ten times a second gets ahead of the count the engine reads.
     let done = AtomicBool::new(false);
     let stopped = std::thread::scope(|scope| {
         scope.spawn(|| {
             let until = Instant::now() + Duration::from_millis(3000);
             while !done.load(Ordering::SeqCst) && Instant::now() < until {
-                sleep(50);
+                sleep(250);
                 if let Ok(file) = std::fs::File::options().write(true).open(join(&repo, "other.ts")) {
                     let _ = file.set_modified(SystemTime::now());
                 }

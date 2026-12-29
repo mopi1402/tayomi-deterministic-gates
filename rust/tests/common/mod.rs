@@ -340,7 +340,7 @@ pub fn watched_with(agent: &Agent, entry: Value) -> String {
 
 /// The agent sent back by the watch gate, with the failure of the file in the last cycle.
 pub fn assert_sent_back_for(stopped: &Answer, file: &str) {
-    assert_eq!(said(stopped, "decision"), "block");
+    assert_eq!(said(stopped, "decision"), "block", "answer: {stopped:?}");
     let pattern = format!("^## tests\\nFAIL {}$", file.replace('.', "\\."));
     assert!(matches(&said(stopped, "reason"), &pattern, "m"), "reason: {}", said(stopped, "reason"));
 }
