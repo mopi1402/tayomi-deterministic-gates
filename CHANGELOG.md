@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.1
+
+### Changed
+
+- The scripts of the catalog are under `{engine}/helpers/`, and a gates file that names `{engine}/src/helpers/` still works
+
+### Removed
+
+- The Node engine, which no hook started any more
+
 ## 1.0.0
 
 ### Changed
