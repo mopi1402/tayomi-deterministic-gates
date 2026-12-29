@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0
+
+### Changed
+
+- The engine is a Rust program, in the plugin for the four platforms
+- Outside an agent, `check` comes from an archive of the release, no longer from the npm package
+
 ## 1.0.0-beta.2
 
 ### Changed
