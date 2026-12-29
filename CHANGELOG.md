@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.2
+
+### Changed
+
+- The engine is in the plugin for the four platforms, a session downloads nothing
+
 ## 1.0.0-beta.1
 
 ### Changed
