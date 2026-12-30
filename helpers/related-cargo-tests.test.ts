@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { relatedCargoTests, testsBuilt } from "./related-cargo-tests.ts";
+import { relatedCargoTests, runCargoTests, testsBuilt } from "./related-cargo-tests.ts";
 import { tempRepo, writeFiles } from "./testing.ts";
 
 let repo = "";
@@ -155,5 +155,45 @@ describe("testsBuilt", () => {
       { name: "the unit tests", program: "/target/debug/deps/my_tool-1", args: ["--quiet", "parse::"] },
       { name: "tests/reads", program: "/target/debug/deps/reads-2", args: ["--quiet"] },
     ]);
+  });
+});
+
+describe("runCargoTests", () => {
+  /** A `cargo` in front of the PATH that prints the files given, for a build and for `metadata`. */
+  function fakeCargo(files: Record<string, string>, script: string): NodeJS.ProcessEnv {
+    writeFiles(repo, { ...files, cargo: `#!/bin/sh\ncd '${repo}'\n${script}\n` });
+    chmodSync(join(repo, "cargo"), 0o755);
+    return { ...process.env, PATH: `${repo}:${process.env.PATH}` };
+  }
+
+  test("says the errors alone of test code that does not compile, never the messages Cargo printed for itself", async () => {
+    const build = [
+      'echo \'{"reason":"compiler-artifact"}\'',
+      "echo 'error[E0425]: cannot find value' >&2",
+      "sleep 0.2",
+      'echo \'{"reason":"build-finished","success":false}\'',
+      "exit 101",
+    ];
+    const ran = await runCargoTests(["reads"], [], fakeCargo({}, build.join("\n")));
+    assert.deepEqual([ran.passed, ran.said], [false, "error[E0425]: cannot find value\n"]);
+  });
+
+  test("runs a test program with the variables of its package, as Cargo does", async () => {
+    const artifact = {
+      reason: "compiler-artifact",
+      target: { kind: ["test"], name: "reads" },
+      profile: { test: true },
+      executable: join(repo, "reads"),
+    };
+    const packages = [{ name: "my-tool", version: "1.2.3", manifest_path: join(process.cwd(), "Cargo.toml") }];
+    const files = {
+      "build.json": `${JSON.stringify(artifact)}\n`,
+      "metadata.json": JSON.stringify({ packages }),
+      reads: '#!/bin/sh\necho "$CARGO_PKG_NAME $CARGO_PKG_VERSION $CARGO"\nexit 1\n',
+    };
+    const env = fakeCargo(files, 'if [ "$1" = "metadata" ]; then cat metadata.json; else cat build.json; fi');
+    chmodSync(join(repo, "reads"), 0o755);
+    const ran = await runCargoTests(["reads"], [], env);
+    assert.deepEqual([ran.passed, ran.said], [false, `tests/reads:\nmy-tool 1.2.3 ${join(repo, "cargo")}\n`]);
   });
 });

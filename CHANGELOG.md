@@ -13,6 +13,9 @@
 - A session that ends removes its state, and the folder of a watch no session uses any more, from the temporary folder
 - A file deleted while another one like it is created counts as changed
 - `no-new-suppressions` leaves the suppressions of a file the turn moved or split
+- A Node that does not say its version within five seconds no longer holds the hook
+- `related-tests` of the Rust catalog says only the errors of test code that does not compile
+- A Rust test run by a gate finds the variables Cargo gives it: its package, its version and Cargo itself
 
 ## 1.0.1
 

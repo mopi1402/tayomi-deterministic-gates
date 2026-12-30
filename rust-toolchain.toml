@@ -1,0 +1,3 @@
+# The version of Rust the engine is built with, here and in the CI: the workflows read it from this file.
+[toolchain]
+channel = "1.96.0"

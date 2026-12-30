@@ -51,11 +51,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The version of Rust the CI builds the engine with: rustup comes with the runner, and installs it.
+      # The CI builds the engine with the version of Rust rust-toolchain.toml names: rustup comes with the runner, and
+      # installs it.
       - name: Build
         run: |
-          rustup toolchain install 1.96.0 --profile minimal --target "${{ matrix.target }}"
-          rustup default 1.96.0
+          RUST="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$RUST" --profile minimal --target "${{ matrix.target }}"
+          rustup default "$RUST"
           cargo build --release --locked --target "${{ matrix.target }}"
           cp "target/${{ matrix.target }}/release/deterministic-gates" "$BUILD"
 

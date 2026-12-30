@@ -4,6 +4,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn};
+use deterministic_gates::command::said_within;
 use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
@@ -20,8 +21,14 @@ fn fake_node(dir: &str, version: &str) {
     let log = join(dir, "node.log");
     let asked = format!("if [ \"$1\" = \"--version\" ]; then echo asked >> '{log}'; echo v{version}; exit 0; fi");
     let script = format!("#!/bin/sh\n{asked}\necho \"ran $1\" >> '{log}'\n");
-    write_file(dir, "node", &script);
-    std::fs::set_permissions(join(dir, "node"), std::fs::Permissions::from_mode(0o755)).expect("a program");
+    program(dir, "node", &script);
+}
+
+/// A script the system runs as a program.
+fn program(dir: &str, name: &str, script: &str) -> String {
+    write_file(dir, name, script);
+    std::fs::set_permissions(join(dir, name), std::fs::Permissions::from_mode(0o755)).expect("a program");
+    join(dir, name)
 }
 
 fn logged(dir: &str) -> Vec<String> {
@@ -169,4 +176,20 @@ fn with_no_node_at_all_a_gate_that_runs_a_helper_is_told_as_a_missing_tool() {
     let gate = deterministic_gates::config::gates_of(&files).expect("the gates").gates.remove(0);
     let missing = deterministic_gates::command::missing_tool(&front.dir, &gate, Vec::new);
     assert_eq!(missing, Some(format!("node is not installed, and {HELPER} needs it.")));
+}
+
+// A Node that never answers would hold the hook, and every gate behind it, for as long as the host lets a hook last.
+#[test]
+fn gives_up_on_a_program_that_does_not_say_its_version_in_time_and_stops_it() {
+    let _serial = serial();
+    let front = in_front();
+    let quick = program(&front.dir, "quick", "#!/bin/sh\necho v24.2.0\n");
+    let stuck = program(&front.dir, "stuck", &format!("#!/bin/sh\necho $$ > '{}/pid'\nexec sleep 30\n", front.dir));
+    let limit = std::time::Duration::from_millis(300);
+    assert_eq!(said_within(&quick, &["--version"], limit), Some("v24.2.0\n".to_string()));
+    let asked = std::time::Instant::now();
+    assert_eq!(said_within(&stuck, &["--version"], limit), None);
+    assert!(asked.elapsed() < std::time::Duration::from_secs(5), "waited {:?}", asked.elapsed());
+    let pid = read(&join(&front.dir, "pid")).trim().parse::<i32>().expect("the process of the program");
+    assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "the program still runs");
 }

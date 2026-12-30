@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { onPath, packageEnv } from "./core/cargo-env.ts";
 import { listFiles } from "./core/snapshot.ts";
 
 // The Cargo tests that a change can break, where `cargo test` alone runs them all: the test targets under tests/ that
@@ -101,11 +102,12 @@ export function relatedCargoTests(root: string, changed: string[]): Related {
   return { targets: [...related].sort(), units: [...units].sort(), untested };
 }
 
-/** What a program said, and whether it passed: all it said, and what it printed alone. */
+/** What a program said, and whether it passed: all it said, what it printed alone, and its errors alone. */
 interface Ran {
   passed: boolean;
   said: string;
   printed: string;
+  errors: string;
 }
 
 /** Runs a program in the folder of the process, and gives what it said once it is over. */
@@ -114,13 +116,17 @@ function run(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<R
     const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env });
     let said = "";
     let printed = "";
+    let errors = "";
     child.stdout.on("data", (chunk) => {
       said += chunk;
       printed += chunk;
     });
-    child.stderr.on("data", (chunk) => (said += chunk));
-    child.on("error", (error) => done({ passed: false, said: `${error.message}\n`, printed }));
-    child.on("close", (status) => done({ passed: status === 0, said, printed }));
+    child.stderr.on("data", (chunk) => {
+      said += chunk;
+      errors += chunk;
+    });
+    child.on("error", (error) => done({ passed: false, said: `${error.message}\n`, printed, errors }));
+    child.on("close", (status) => done({ passed: status === 0, said, printed, errors }));
   });
 }
 
@@ -158,20 +164,22 @@ export function testsBuilt(printed: string, units: string[]): Test[] {
  * Builds the test targets and the unit tests with one Cargo, then runs each test program by itself, all at the same
  * time: Cargo runs the targets of one command one after the other, and a target is a program that shares nothing with
  * the next. No second Cargo runs meanwhile: each one leaves the program of the package anew as it starts, and a test
- * that starts that program at that instant does not find it. Code that does not compile is said once, and what a
- * program said is given only when its tests did not pass.
+ * that starts that program at that instant does not find it. Code that does not compile is said once, by its errors
+ * alone: what Cargo printed is the messages it wrote for this script. What a program said is given only when its tests
+ * did not pass.
  */
 export async function runCargoTests(targets: string[], units: string[], env = process.env): Promise<Ran> {
   const all = [...targets.flatMap((target) => ["--test", target]), ...(units.length ? ["--lib"] : [])];
-  if (!all.length) return { passed: true, said: "", printed: "" };
+  if (!all.length) return { passed: true, said: "", printed: "", errors: "" };
   const built = await cargo(["test", "--quiet", "--no-run", "--message-format=json-render-diagnostics", ...all], env);
-  if (!built.passed) return { ...built, said: built.said.replace(built.printed, "") };
-  // Cargo gives a test the folder of its package, which the tests read their fixtures from.
-  const around = { ...env, CARGO_MANIFEST_DIR: process.cwd() };
+  if (!built.passed) return { ...built, said: built.errors };
+  // Cargo gives a test the folder of its package, which the tests read their fixtures from, and what it knows of it.
+  const told = await cargo(["metadata", "--no-deps", "--format-version", "1"], env);
+  const around = { ...env, ...packageEnv(told.printed, process.cwd(), onPath("cargo", env.PATH)) };
   const tests = testsBuilt(built.printed, units);
   const ran = await Promise.all(tests.map(({ program, args }) => run(program, args, around)));
   const failed = ran.flatMap(({ passed, said }, at) => (passed ? [] : [`${tests[at]?.name}:\n${said}`]));
-  return { passed: !failed.length, said: failed.join(""), printed: "" };
+  return { passed: !failed.length, said: failed.join(""), printed: "", errors: "" };
 }
 
 async function main(args: string[]): Promise<void> {

@@ -8,6 +8,7 @@ use std::ffi::CString;
 use std::process::{Command as Process, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /** Where a tool is looked up: the folder its command runs in, a project under `each`, then the root of the repo. */
 fn homes<'a>(root: &'a str, dir: &'a str) -> Vec<&'a str> {
@@ -171,14 +172,36 @@ const HELPER_NODE: (u32, u32) = (24, 2);
  */
 static NODE_VERSIONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(None);
 
+/** How long a Node is given to say its version: it takes a few hundredths of a second, a busy machine a few tenths. */
+const NODE_ANSWERS_WITHIN: Duration = Duration::from_secs(5);
+
+/**
+ * What a program prints when run with these words, or nothing when it cannot be run or has not ended in time: it is
+ * then stopped. For a short answer only: what the program prints is read once it has ended.
+ */
+pub fn said_within(program: &str, args: &[&str], limit: Duration) -> Option<String> {
+    let mut asked = Process::new(program);
+    asked.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = asked.spawn().ok()?;
+    let started = Instant::now();
+    while child.try_wait().ok()?.is_none() {
+        if started.elapsed() >= limit {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Some(String::from_utf8_lossy(&child.wait_with_output().ok()?.stdout).into_owned())
+}
+
 /** The version a Node says it is, without the v it starts with, or nothing when it cannot be asked. */
 fn node_version(node: &str, path: &str) -> Option<String> {
     let node = located(node, path)?;
     // Held while the Node answers: the gates of a check run at once, and the others wait for what the first is told.
     let mut versions = NODE_VERSIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let version = versions.get_or_insert_default().entry(node).or_insert_with_key(|node| {
-        let asked = Process::new(node).arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output();
-        let said = String::from_utf8_lossy(&asked.ok()?.stdout).trim().to_string();
+        let said = said_within(node, &["--version"], NODE_ANSWERS_WITHIN)?.trim().to_string();
         Some(said.strip_prefix('v').unwrap_or(&said).to_string())
     });
     version.clone()
