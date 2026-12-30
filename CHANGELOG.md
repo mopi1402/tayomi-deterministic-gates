@@ -6,7 +6,7 @@
 
 - A Rust catalog: `clippy`, `format`, `related-tests`, `no-new-crap` and `no-new-suppressions`
 - `no-new-suppressions` knows the `allow` and `expect` attributes of Rust, and `rustfmt::skip`
-- `no-new-long-files`, in the gates of any repo: refuses a file the turn left above a number of lines
+- `no-new-long-files`, in the gates of any repo: refuses a file the turn left above a number of lines, and needs no Node
 
 ### Fixed
 

@@ -103,6 +103,11 @@ pub fn working_tree_of(root: &str, files: &[String]) -> Res<String> {
     tree
 }
 
+/** The files a commit has that the working tree no longer does. A file moved is one removed: git pairs none here. */
+pub fn removed_since(root: &str, commit: &str) -> Res<Vec<String>> {
+    Ok(paths(&git(root, &["diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", commit], &[], None)?))
+}
+
 // A file as a commit holds it, read alone: for the name the batch below cannot take.
 fn file_at(root: &str, commit: &str, file: &str) -> Option<String> {
     let shown = Command::new("git")

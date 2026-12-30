@@ -1,7 +1,7 @@
 // What the engine asks git: the trees of a turn, the commits of a repo, and the files a commit holds.
 mod cli;
 
-pub use cli::{Cli, working_tree_of};
+pub use cli::{Cli, removed_since, working_tree_of};
 
 use crate::js::Res;
 

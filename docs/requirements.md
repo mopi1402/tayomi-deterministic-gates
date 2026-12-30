@@ -36,7 +36,7 @@ No hook blocks the agent, and the gates never pass for green: you read one line 
 
 ## Node
 
-The engine itself needs no Node, and runs the `no-new-suppressions` gate itself: a Go or a Python repo needs no Node at all. Node 24.2 or later is needed by the other gates that run a script of the engine, the ones whose `run` starts with `{engine}/helpers/`:
+The engine itself needs no Node, and runs the `no-new-suppressions` and `no-new-long-files` gates itself: a Go or a Python repo needs no Node at all. Node 24.2 or later is needed by the other gates that run a script of the engine, the ones whose `run` starts with `{engine}/helpers/`:
 
 | Catalog    | Gates that need Node 24.2                                                                                                                                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ The engine itself needs no Node, and runs the `no-new-suppressions` gate itself:
 | Go         | none                                                                                                                                                     |
 | Rust       | `related-tests`, `no-new-crap`                                                                                                                           |
 | Python     | none                                                                                                                                                     |
-| Any repo   | `no-new-long-files`                                                                                                                                      |
+| Any repo   | none                                                                                                                                                     |
 
 The Node used is the one the repo pins as a package, or else the one on the `PATH`. On a Node before 24.2, such a gate does not run and is told as a missing tool is, with the version found. It is never green.
 

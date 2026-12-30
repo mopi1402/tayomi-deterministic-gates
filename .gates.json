@@ -66,13 +66,13 @@
       "name": "no-new-long-files",
       "severity": "error",
       "files": "^(src|helpers|scripts|hooks)/(?!.*\\.test\\.ts$).*\\.(ts|rs)$",
-      "run": ["helpers/long-files.ts", "{turn}", "--max", "300", "{files}"]
+      "run": ["cargo", "run", "--quiet", "--", "helper", "long-files", "{turn}", "--max", "300", "{files}"]
     },
     {
       "name": "no-new-long-tests",
       "severity": "error",
       "files": "(^(tests|integration)/.*\\.(ts|rs)|\\.test\\.ts)$",
-      "run": ["helpers/long-files.ts", "{turn}", "--max", "500", "{files}"]
+      "run": ["cargo", "run", "--quiet", "--", "helper", "long-files", "{turn}", "--max", "500", "{files}"]
     },
     {
       "name": "no-new-dead-code",
