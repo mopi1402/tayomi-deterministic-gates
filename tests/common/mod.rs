@@ -2,7 +2,12 @@
 // agent session.
 #![allow(dead_code)]
 
+pub mod check;
+pub mod config;
+pub mod hook;
 pub mod memory;
+pub mod moved_head;
+pub mod report;
 pub mod repos;
 pub mod temp;
 pub mod watch;
@@ -342,4 +347,17 @@ impl Drop for Plugin {
         unsafe { std::env::remove_var("GATES_ENGINE_DIR") };
         remove(&self.folder);
     }
+}
+
+/// A gate with some of its fields set again, as `{ ...gate, field }` does.
+pub fn with(gate: &Value, fields: Value) -> Value {
+    let mut made = gate.clone();
+    for (key, value) in fields.as_object().expect("fields") {
+        made[key] = value.clone();
+    }
+    made
+}
+
+pub fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|text| text.to_string()).collect()
 }
