@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 ### Added
 
@@ -11,6 +11,7 @@
 ### Fixed
 
 - A session that ends removes its state, and the folder of a watch no session uses any more, from the temporary folder
+- A file deleted while another one like it is created counts as changed
 
 ## 1.0.1
 

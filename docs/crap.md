@@ -137,36 +137,36 @@ What counts, from most to least:
 
 On the repo of the engine itself, with every source file changed, so every test related:
 
-| What                                                | Time   |
-| --------------------------------------------------- | ------ |
-| The 24 test files, one after the other (364 tests)  | 132 s  |
-| The longest of them, `check_head` (31 tests)        | 21.5 s |
-| `related-rust-tests`: all at the same time          | 22.5 s |
-| `no-new-crap`: the same, instrumented, and a report | 23.9 s |
-| The check of the turn: both gates at the same time  | 27 s   |
+| What                                               | Time   |
+| -------------------------------------------------- | ------ |
+| The 26 test files, one after the other (377 tests) | 60 s   |
+| The longest of them, `check_head` (31 tests)       | 11.5 s |
+| `related-rust-tests` alone: all at the same time   | 11.6 s |
+| `no-new-crap` alone: the same, instrumented        | 12.4 s |
+| The check of the turn: both gates at the same time | 20 s   |
 
 ```mermaid
 gantt
-    title One check, with every Rust file changed (seconds)
+    title Each gate run alone, with every Rust file changed (seconds)
     dateFormat X
     axisFormat %S
     section related-rust-tests
     build (nothing to build)   :0, 1
-    check_head                 :1, 22
-    watch_sessions             :1, 20
-    check                      :1, 18
-    21 other test files        :1, 16
+    check_head                 :1, 12
+    check_projects             :1, 10
+    watch_sessions             :1, 8
+    23 other test files        :1, 7
     section no-new-crap
     settings and clean         :0, 1
     build (nothing to build)   :1, 2
-    check_head                 :2, 23
-    watch_sessions             :2, 21
-    check                      :2, 19
-    21 other test files        :2, 17
-    merge and score            :23, 24
+    check_head                 :2, 12
+    check_projects             :2, 11
+    watch_sessions             :2, 9
+    23 other test files        :2, 8
+    merge and score            :12, 13
 ```
 
-So 132 s of tests become 22 s because they run side by side, and two gates of 22 s and 24 s become one check of 27 s because the gates run side by side too. The machine does run the tests twice, once plain and once instrumented: this costs processor time, not waiting time, as long as it has the cores for it.
+So 60 s of tests become 12 s because they run side by side: a gate lasts as long as its longest test file. Two gates of 12 s do not make a check of 12 s, though. The machine runs the tests twice, once plain and once instrumented, and the two runs share its cores: together they take 20 s, less than one after the other, more than one alone.
 
 Three ways to make it faster, in the order they pay:
 
