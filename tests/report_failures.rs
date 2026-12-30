@@ -171,7 +171,8 @@ fn says_a_long_report_once_in_a_time_that_grows_with_it_not_with_its_square() {
     // The time of a report against the time of one four times as long: 4 times as much when it grows with the report,
     // 16 times when it grows with its square. Each is the best of three, since a busy machine only ever adds time.
     let ms_for = |lines: usize| {
-        let output = (0..lines).map(|at| format!("\tline {at}")).collect::<Vec<_>>().join("\n");
+        // Each line is one a helper counts apart, the only ones that are counted.
+        let output = (0..lines).map(|at| format!("a.ts:{at}: `x` (2)\tunused")).collect::<Vec<_>>().join("\n");
         let turn = ran(vec![Outcome { output, ..outcome("tests", false) }], &[], 20.0);
         let once = || {
             let started = Instant::now();
@@ -180,8 +181,8 @@ fn says_a_long_report_once_in_a_time_that_grows_with_it_not_with_its_square() {
         };
         (0..3).map(|_| once()).fold(f64::INFINITY, f64::min)
     };
-    let (short, long) = (ms_for(50_000), ms_for(200_000));
-    assert!(long < short * 10.0, "{short} ms for 50 000 lines, {long} ms for 200 000");
+    let (short, long) = (ms_for(10_000), ms_for(40_000));
+    assert!(long < short * 10.0, "{short} ms for 10 000 lines, {long} ms for 40 000");
 }
 
 // "leaves out of a report the lines the gate omits, unless none would be left"

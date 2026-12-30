@@ -3,6 +3,7 @@ use super::agent::{BROKEN_GATE, worded};
 use crate::check::CheckedTurn;
 use crate::js::{len16, regex, test, trim};
 use crate::outcome::{Block, Outcome, failed, not_judged, under_folder};
+use std::collections::HashMap;
 
 const REPORT_CHARS: f64 = 4000.0;
 // The share of a cut report kept from its start.
@@ -67,22 +68,25 @@ fn said_once(report: &str) -> String {
             None => (*line).to_string(),
         })
         .collect();
-    let counted: Vec<&String> =
-        keyed.iter().zip(&lines).filter(|(key, line)| key.as_str() != **line).map(|(key, _)| key).collect();
-    let times = |line: &String| -> Option<usize> {
-        counted.contains(&line).then(|| keyed.iter().filter(|other| *other == line).count())
-    };
-    let mut said: Vec<&String> = Vec::new();
+    // How many times each counted line stands, and whether it was said: asked by its text, since a report of
+    // thousands of lines read again for each of them holds the hook.
+    let mut counted: HashMap<&str, (usize, bool)> = HashMap::new();
+    for (key, _) in keyed.iter().zip(&lines).filter(|(key, line)| key.as_str() != **line) {
+        counted.entry(key).or_default();
+    }
+    for line in &keyed {
+        if let Some((times, _)) = counted.get_mut(line.as_str()) {
+            *times += 1;
+        }
+    }
     let mut kept: Vec<String> = Vec::new();
     for line in &keyed {
-        match times(line) {
+        match counted.get_mut(line.as_str()) {
             None => kept.push(line.clone()),
-            Some(count) => {
-                if said.contains(&line) {
-                    continue;
-                }
-                said.push(line);
-                kept.push(if count > 1 { format!("{line} (×{count})") } else { line.clone() });
+            Some((_, true)) => {}
+            Some((times, said)) => {
+                *said = true;
+                kept.push(if *times > 1 { format!("{line} (×{times})") } else { line.clone() });
             }
         }
     }

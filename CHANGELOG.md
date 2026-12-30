@@ -16,6 +16,7 @@
 - A Node that does not say its version within five seconds no longer holds the hook
 - `related-tests` of the Rust catalog says only the errors of test code that does not compile
 - A Rust test run by a gate finds the variables Cargo gives it: its package, its version and Cargo itself
+- A report of thousands of lines counted apart no longer holds the stop for seconds
 
 ## 1.0.1
 
