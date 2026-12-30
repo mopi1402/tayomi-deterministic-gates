@@ -3,9 +3,11 @@ mod common;
 use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn};
+use deterministic_gates::command::command_of;
 use deterministic_gates::config::{Gate, Gates, gates_of, read_gates, read_gates_files};
+use deterministic_gates::outcome::failed;
 use deterministic_gates::report_cache::cached_reports;
-use deterministic_gates::run::{check, command_of, failed, whole_project};
+use deterministic_gates::run::{check, whole_project};
 use deterministic_gates::snapshot::snapshot;
 use deterministic_gates::turn_state::read_turn;
 use serde_json::{Value, json};

@@ -1,9 +1,22 @@
 // The helpers of the engine a repo with no Node needs: the gates of the catalog name them as scripts under {engine}/,
 // and the engine runs them itself, as this program.
 use crate::js::{Res, regex, trim};
-use crate::run::{headed, prompt_replaced};
 use crate::snapshot::files_as;
 use std::collections::HashMap;
+
+/** Set for a gate whose prompt the repo replaces: its command leaves out the line it would tell the agent itself. */
+pub(crate) const PROMPT_REPLACED: &str = "GATES_PROMPT_REPLACED";
+
+/** The report of an engine helper: its own line for the agent, unless the repo says another instead, then its list. */
+pub fn headed(own: &str, lines: &[&str], replaced: bool) -> String {
+    let own = if replaced { None } else { Some(own) };
+    own.into_iter().chain(lines.iter().copied()).collect::<Vec<_>>().join("\n")
+}
+
+/** Whether the repo replaces the prompt of the gate that runs, as the environment of its command says. */
+pub fn prompt_replaced() -> bool {
+    std::env::var(PROMPT_REPLACED).is_ok_and(|said| !said.is_empty())
+}
 
 /**
  * The script of the catalog that this program runs itself, by the path the gates name under the engine, with the name

@@ -5,8 +5,8 @@ use common::*;
 use deterministic_gates::check::{CheckedTurn, Wording};
 use deterministic_gates::config::{Gate, Prompt, Prompts};
 use deterministic_gates::js::{len16, strip_vt};
+use deterministic_gates::outcome::{Block, Outcome};
 use deterministic_gates::report::{duration, excerpt, failures, reports, results, summary, tools_to_install};
-use deterministic_gates::run::{Block, Outcome};
 use serde_json::json;
 use std::time::Instant;
 
@@ -407,11 +407,20 @@ fn omits_lines_by_what_the_gate_printed_before_it_says_once_the_ones_a_helper_co
 #[test]
 fn says_a_long_report_once_in_a_time_that_grows_with_it_not_with_its_square() {
     let _serial = serial();
-    let output = (0..200_000).map(|at| format!("\tline {at}")).collect::<Vec<_>>().join("\n");
-    let turn = ran(vec![Outcome { output, ..outcome("tests", false) }], &[], 20.0);
-    let started = Instant::now();
-    failures_of(&turn, &[], false);
-    assert!(started.elapsed().as_millis() < 2000, "{} ms", started.elapsed().as_millis());
+    // The time of a report against the time of one four times as long: 4 times as much when it grows with the report,
+    // 16 times when it grows with its square. Each is the best of three, since a busy machine only ever adds time.
+    let ms_for = |lines: usize| {
+        let output = (0..lines).map(|at| format!("\tline {at}")).collect::<Vec<_>>().join("\n");
+        let turn = ran(vec![Outcome { output, ..outcome("tests", false) }], &[], 20.0);
+        let once = || {
+            let started = Instant::now();
+            failures_of(&turn, &[], false);
+            started.elapsed().as_secs_f64() * 1000.0
+        };
+        (0..3).map(|_| once()).fold(f64::INFINITY, f64::min)
+    };
+    let (short, long) = (ms_for(50_000), ms_for(200_000));
+    assert!(long < short * 10.0, "{short} ms for 50 000 lines, {long} ms for 200 000");
 }
 
 // "leaves out of a report the lines the gate omits, unless none would be left"

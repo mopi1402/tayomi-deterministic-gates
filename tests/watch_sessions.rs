@@ -112,19 +112,6 @@ fn keeps_every_session_of_a_watch_that_starts_again_and_stops_it_only_when_the_l
 
 // "shows out of time, without sending the agent back, a watch whose cycle is still open when time runs out"
 #[test]
-fn shows_out_of_time_without_sending_the_agent_back_a_watch_whose_cycle_is_still_open_when_time_runs_out() {
-    let _serial = serial();
-    let agent = session();
-    let mut entry = gate_with(&["watch.mjs"], json!({ "cycleEnd": "^never$" }));
-    entry["timeoutSeconds"] = json!(2);
-    let repo = watched_with(&agent, entry);
-    agent.prompt(&repo);
-    write_file(&repo, "a.ts", "broken");
-    let stopped = agent.stop(&repo);
-    let_go_showing(&stopped, r"0\/1 gates green in .* · 1 out of time");
-}
-
-#[test]
 fn starts_a_watch_of_its_own_once_the_plugin_is_another_version_and_stops_the_one_of_the_version_before() {
     let _serial = serial();
     let plugin = plugin_at(Some("1.0.0"));

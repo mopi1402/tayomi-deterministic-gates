@@ -2,7 +2,7 @@
 mod common;
 use common::*;
 
-use deterministic_gates::run::Outcome;
+use deterministic_gates::outcome::Outcome;
 use deterministic_gates::send_back::{Said, fingerprint, judge, waives_of};
 use deterministic_gates::turn_state::SendBacks;
 

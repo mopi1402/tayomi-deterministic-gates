@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { relatedCargoTests } from "./related-cargo-tests.ts";
+import { relatedCargoTests, testsBuilt } from "./related-cargo-tests.ts";
 import { tempRepo, writeFiles } from "./testing.ts";
 
 let repo = "";
@@ -45,6 +47,13 @@ describe("relatedCargoTests", () => {
       "tests/watcher.rs": "",
     });
     assert.deepEqual(related(["src/watch.rs"]), { targets: ["watch", "watch_delays"], units: [] });
+  });
+
+  test("leaves out a target whose file the change deleted, which git still lists", () => {
+    write({ "src/watch.rs": "", "tests/watch.rs": "", "tests/watch_delays.rs": "" });
+    execFileSync("git", ["add", "."], { cwd: repo });
+    rmSync(join(repo, "tests/watch_delays.rs"));
+    assert.deepEqual(related(["src/watch.rs", "tests/watch_delays.rs"]), { targets: ["watch"], units: [] });
   });
 
   test("does not count a target for the module its name starts with when it is a module itself", () => {
@@ -126,5 +135,25 @@ describe("relatedCargoTests", () => {
       "tests/reads.rs": "use my_tool::parse::read;",
     });
     assert.deepEqual(relatedCargoTests(repo, ["src/parse.rs", "src/print.rs", "build.rs"]).untested, ["src/print.rs"]);
+  });
+});
+
+describe("testsBuilt", () => {
+  const artifact = (kind: string, name: string, test: boolean, executable: string | null) =>
+    JSON.stringify({ reason: "compiler-artifact", target: { kind: [kind], name }, profile: { test }, executable });
+
+  test("reads in what Cargo printed the program of each test target, and the one of the unit tests with their paths", () => {
+    const printed = [
+      artifact("lib", "my_tool", false, null),
+      artifact("bin", "my-tool", false, "/target/debug/my-tool"),
+      artifact("lib", "my_tool", true, "/target/debug/deps/my_tool-1"),
+      artifact("test", "reads", true, "/target/debug/deps/reads-2"),
+      "   Compiling my-tool v1.0.0",
+      JSON.stringify({ reason: "build-finished", success: true }),
+    ].join("\n");
+    assert.deepEqual(testsBuilt(printed, ["parse::"]), [
+      { name: "the unit tests", program: "/target/debug/deps/my_tool-1", args: ["--quiet", "parse::"] },
+      { name: "tests/reads", program: "/target/debug/deps/reads-2", args: ["--quiet"] },
+    ]);
   });
 });

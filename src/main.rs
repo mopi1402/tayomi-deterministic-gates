@@ -1,5 +1,5 @@
 // The engine of deterministic-gates, as one program with no runtime under it.
-use deterministic_gates::{check, config, helpers, hook, js, report, run, watch};
+use deterministic_gates::{check, config, engine, helpers, hook, js, report, watch};
 
 use std::io::Read;
 
@@ -39,7 +39,7 @@ fn main() {
     let event = words.first().map(String::as_str).unwrap_or_default();
     // Started for an agent by a link another version of the plugin left: the plugin in use answers, not this one.
     if matches!(command, "hook" | "display")
-        && let Some(launcher) = run::launcher_of_another_plugin()
+        && let Some(launcher) = engine::launcher_of_another_plugin()
     {
         use std::os::unix::process::CommandExt;
         let _ = std::process::Command::new("sh").arg(launcher).args(&args).exec();

@@ -124,6 +124,8 @@ Each stop ends with a summary, such as:
 
 [docs/turn.md](docs/turn.md) draws the rest: where the start comes from, how a compared gate reads its report, what the engine keeps between turns, and what the lock covers.
 
+[docs/crap.md](docs/crap.md) says what the `no-new-crap` gate counts, what it refuses, and where its time goes.
+
 To check what a branch brings, in a pre-push hook or in CI, take the engine of the machine from the last release and give `check` the commit the branch starts from, such as the base of a merge request:
 
 ```

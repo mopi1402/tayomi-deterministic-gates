@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listFiles } from "./core/snapshot.ts";
 
@@ -80,7 +80,8 @@ function reaches(target: string, text: string, crate: string, file: string, modu
 /** What to run for the changed files, in the package of the given folder. */
 export function relatedCargoTests(root: string, changed: string[]): Related {
   const crate = crateOf(read(root, "Cargo.toml"));
-  const files = listFiles(root);
+  // Git still lists a file the change deleted: it is no target any more, and holds no module.
+  const files = listFiles(root).filter((file) => existsSync(join(root, file)));
   const targets = targetsOf(files);
   const modules = new Set(files.flatMap((file) => moduleOf(file)?.top ?? []));
   const texts = new Map([...targets].map(([name, file]) => [name, read(root, file)]));
@@ -100,39 +101,77 @@ export function relatedCargoTests(root: string, changed: string[]): Related {
   return { targets: [...related].sort(), units: [...units].sort(), untested };
 }
 
-/** What a run of Cargo said, and whether it passed. */
+/** What a program said, and whether it passed: all it said, and what it printed alone. */
 interface Ran {
   passed: boolean;
   said: string;
+  printed: string;
+}
+
+/** Runs a program in the folder of the process, and gives what it said once it is over. */
+function run(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<Ran> {
+  return new Promise((done) => {
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], env });
+    let said = "";
+    let printed = "";
+    child.stdout.on("data", (chunk) => {
+      said += chunk;
+      printed += chunk;
+    });
+    child.stderr.on("data", (chunk) => (said += chunk));
+    child.on("error", (error) => done({ passed: false, said: `${error.message}\n`, printed }));
+    child.on("close", (status) => done({ passed: status === 0, said, printed }));
+  });
 }
 
 /** Runs Cargo in the folder of the process, and gives what it said once it is over. */
 export function cargo(args: string[], env = process.env): Promise<Ran> {
-  return new Promise((done) => {
-    const child = spawn("cargo", args, { stdio: ["ignore", "pipe", "pipe"], env });
-    let said = "";
-    child.stdout.on("data", (chunk) => (said += chunk));
-    child.stderr.on("data", (chunk) => (said += chunk));
-    child.on("error", (error) => done({ passed: false, said: `${error.message}\n` }));
-    child.on("close", (status) => done({ passed: status === 0, said }));
-  });
+  return run("cargo", args, env);
+}
+
+/** A test program Cargo built, with the name its failures are told under and the arguments it runs with. */
+export interface Test {
+  name: string;
+  program: string;
+  args: string[];
 }
 
 /**
- * Runs the test targets and the unit tests, each run by a Cargo of its own, all at the same time: Cargo runs the
- * targets of one command one after the other, and a target is a program that shares nothing with the next. They are
- * built first, by one Cargo, so that code that does not compile is said once. Cargo says nothing a reader needs when
- * the tests pass: what a run said is given only when it did not.
+ * The test programs a build left, read in the messages Cargo printed as JSON: each as Cargo built it, the one of the unit tests
+ * running the tests of the given module paths alone. A line that is no message is not read.
  */
-async function runCargoTests(targets: string[], units: string[]): Promise<Ran> {
-  const runs = [...targets.map((target) => ["--test", target]), ...(units.length ? [["--lib", "--", ...units]] : [])];
-  if (!runs.length) return { passed: true, said: "" };
+export function testsBuilt(printed: string, units: string[]): Test[] {
+  const tests: Test[] = [];
+  for (const line of printed.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    const { reason, target, profile, executable } = JSON.parse(line);
+    if (reason !== "compiler-artifact" || !profile?.test || typeof executable !== "string") continue;
+    if (target.kind.includes("test"))
+      tests.push({ name: `tests/${target.name}`, program: executable, args: ["--quiet"] });
+    if (target.kind.includes("lib"))
+      tests.push({ name: "the unit tests", program: executable, args: ["--quiet", ...units] });
+  }
+  return tests;
+}
+
+/**
+ * Builds the test targets and the unit tests with one Cargo, then runs each test program by itself, all at the same
+ * time: Cargo runs the targets of one command one after the other, and a target is a program that shares nothing with
+ * the next. No second Cargo runs meanwhile: each one leaves the program of the package anew as it starts, and a test
+ * that starts that program at that instant does not find it. Code that does not compile is said once, and what a
+ * program said is given only when its tests did not pass.
+ */
+export async function runCargoTests(targets: string[], units: string[], env = process.env): Promise<Ran> {
   const all = [...targets.flatMap((target) => ["--test", target]), ...(units.length ? ["--lib"] : [])];
-  const built = await cargo(["test", "--quiet", "--no-run", ...all]);
-  if (!built.passed) return built;
-  const ran = await Promise.all(runs.map((run) => cargo(["test", "--quiet", "--no-fail-fast", ...run])));
-  const failed = ran.filter(({ passed }) => !passed);
-  return { passed: !failed.length, said: failed.map(({ said }) => said).join("") };
+  if (!all.length) return { passed: true, said: "", printed: "" };
+  const built = await cargo(["test", "--quiet", "--no-run", "--message-format=json-render-diagnostics", ...all], env);
+  if (!built.passed) return { ...built, said: built.said.replace(built.printed, "") };
+  // Cargo gives a test the folder of its package, which the tests read their fixtures from.
+  const around = { ...env, CARGO_MANIFEST_DIR: process.cwd() };
+  const tests = testsBuilt(built.printed, units);
+  const ran = await Promise.all(tests.map(({ program, args }) => run(program, args, around)));
+  const failed = ran.flatMap(({ passed, said }, at) => (passed ? [] : [`${tests[at]?.name}:\n${said}`]));
+  return { passed: !failed.length, said: failed.join(""), printed: "" };
 }
 
 async function main(args: string[]): Promise<void> {

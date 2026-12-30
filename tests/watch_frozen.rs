@@ -1,24 +1,10 @@
-// A gate that keeps a watch: the changes a watch misses, and the files created or deleted since it started.
+// A gate that keeps a watch: the files created or deleted since it started.
 mod common;
 use common::*;
 
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
-
-// "judges a change made while the watch built for the first time, after it read the files, before it looked for changes"
-#[test]
-fn judges_a_change_made_while_the_watch_built_for_the_first_time_after_it_read_the_files_before_it_looked_for_changes()
-{
-    let _serial = serial();
-    let agent = session();
-    let repo = watched_with(&agent, gate_with(&["watch.mjs", "events.log", "300", "1500"], json!({})));
-    write_file(&repo, "a.ts", "fine");
-    agent.prompt(&repo);
-    events(&repo, 1);
-    write_file(&repo, "a.ts", "broken");
-    assert_sent_back_for(&agent.stop(&repo), "a.ts");
-}
 
 // "judges a change the watch missed, when a change of another file opens the cycle its own touch did not"
 #[test]

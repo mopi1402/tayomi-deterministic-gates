@@ -166,6 +166,6 @@ fn with_no_node_at_all_a_gate_that_runs_a_helper_is_told_as_a_missing_tool() {
     let gates = json!({ "gates": [helper_gate("clones")] }).to_string();
     let files = deterministic_gates::config::GatesFiles { shared: Some(gates), ..Default::default() };
     let gate = deterministic_gates::config::gates_of(&files).expect("the gates").gates.remove(0);
-    let missing = deterministic_gates::run::missing_tool(&front.dir, &gate, Vec::new);
+    let missing = deterministic_gates::command::missing_tool(&front.dir, &gate, Vec::new);
     assert_eq!(missing, Some(format!("node is not installed, and {HELPER} needs it.")));
 }

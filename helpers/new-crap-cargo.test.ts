@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { codeOf, coverageOf, functionsOf, lcovOf, withLlvm } from "./new-crap-cargo.ts";
+import { codeOf, coverageOf, functionsOf, lcovOf, saidEnv, withLlvm } from "./new-crap-cargo.ts";
 
 function complexities(text: string): Record<string, number> {
   return Object.fromEntries(functionsOf(text).map(({ name, complexity }) => [name, complexity]));
@@ -120,5 +120,17 @@ describe("withLlvm", () => {
       withLlvm({ HOME: "/home" }, () => false),
       { HOME: "/home" },
     );
+  });
+});
+
+describe("saidEnv", () => {
+  test("reads the variables cargo-llvm-cov says a build of one's own needs, quoted or not", () => {
+    const said =
+      "LLVM_PROFILE_FILE='/repo/target/my tool-%p-%12m.profraw'\nCARGO_LLVM_COV=1\nRUSTC_WRAPPER=/bin/cargo-llvm-cov\n";
+    assert.deepEqual(saidEnv(said), {
+      LLVM_PROFILE_FILE: "/repo/target/my tool-%p-%12m.profraw",
+      CARGO_LLVM_COV: "1",
+      RUSTC_WRAPPER: "/bin/cargo-llvm-cov",
+    });
   });
 });

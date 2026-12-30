@@ -5,7 +5,7 @@ use common::*;
 use deterministic_gates::check::CheckedTurn;
 use deterministic_gates::hook::{parse_hook_input, stop_output};
 use deterministic_gates::js::strip_vt;
-use deterministic_gates::run::Outcome;
+use deterministic_gates::outcome::Outcome;
 use deterministic_gates::send_back::{Said, judge};
 use serde_json::{Value, json};
 

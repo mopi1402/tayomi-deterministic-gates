@@ -1,5 +1,5 @@
 use crate::js::{sha16, trim, unique};
-use crate::run::{Outcome, failed};
+use crate::outcome::{Outcome, failed};
 use crate::turn_state::{SendBacks, Waiver};
 use crate::waive::waive_lines;
 

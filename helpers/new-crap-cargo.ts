@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asked, crap, judge, noCoverage } from "./new-crap.ts";
-import { cargo, relatedCargoTests } from "./related-cargo-tests.ts";
+import { cargo, relatedCargoTests, runCargoTests } from "./related-cargo-tests.ts";
 
 // The score of new-crap.ts for a Cargo package: each function of the Rust files it is given, scored from the branches
 // counted in its text and from the lines the related Cargo tests ran of it, as cargo-llvm-cov reports them. It prints
@@ -182,31 +182,51 @@ export function withLlvm(env: NodeJS.ProcessEnv, exists: (path: string) => boole
 // Why Cargo could not run the tests at all, where a test that fails is not such a reason.
 const NO_RUN = /no such command|failed to find llvm-tools-preview/;
 
+/** The variables cargo-llvm-cov says, one per line, each value quoted or not. */
+export function saidEnv(said: string): Record<string, string> {
+  const variables = [...said.matchAll(/^(\w+)=(?:'(.*)'|(.*))$/gm)];
+  return Object.fromEntries(variables.map(([, name, quoted, bare]) => [name, quoted ?? bare ?? ""]));
+}
+
+/** Runs cargo-llvm-cov, and gives what it said: it throws when the tool is missing, or the ones it needs. */
+async function llvmCov(args: string[], env: NodeJS.ProcessEnv) {
+  const ran = await cargo(["llvm-cov", ...args], env);
+  if (/no such command/.test(ran.said)) throw new Error(`${TOOL} is not installed: cargo install ${TOOL}`);
+  if (NO_RUN.test(ran.said)) throw new Error(ran.said.trim());
+  return ran;
+}
+
 /**
- * What the related tests ran of the package, as an lcov report, or nothing when they did not pass. With no related
- * test, nothing ran and Cargo is not started. Each target runs by a Cargo of its own, all at the same time, as the
- * related tests do, and one report is read of what they all ran.
+ * The environment in which a build counts the lines its programs run, as cargo-llvm-cov says it, in a folder of its
+ * own beside the one of the other builds: built there, the tests leave the build of the related tests as it is.
+ */
+async function counting(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+  const { CARGO_LLVM_COV_TARGET_DIR: builds = "target" } = saidEnv((await llvmCov(["show-env"], env)).printed);
+  const apart = { ...env, CARGO_TARGET_DIR: join(builds, "llvm-cov-target") };
+  return { ...apart, ...saidEnv((await llvmCov(["show-env"], apart)).printed) };
+}
+
+/**
+ * What the related tests ran of the package, as an lcov report, or nothing when they did not pass, with what they
+ * said. With no related test, nothing ran and Cargo is not started. The tests run as the related tests do, each
+ * program by itself and all at the same time, and one report is read of what they all ran.
  */
 async function coverage(root: string, files: string[]): Promise<string | undefined> {
   const { targets, units } = relatedCargoTests(root, files);
-  const runs = [...targets.map((target) => ["--test", target]), ...(units.length ? [["--lib"]] : [])];
-  if (!runs.length) return "";
-  const env = withLlvm(process.env, existsSync);
-  const llvmCov = async (args: string[]) => {
-    const { passed, said } = await cargo(["llvm-cov", ...args], env);
-    if (/no such command/.test(said)) throw new Error(`${TOOL} is not installed: cargo install ${TOOL}`);
-    if (NO_RUN.test(said)) throw new Error(said.trim());
-    return passed;
-  };
+  if (!targets.length && !units.length) return "";
+  const env = await counting(withLlvm(process.env, existsSync));
   const output = mkdtempSync(join(tmpdir(), "gates-crap-"));
   try {
     const report = join(output, "lcov.info");
-    // What an earlier run counted is removed once: a run that writes no report removes nothing, so that the ones
-    // beside it keep what they count.
-    if (!(await llvmCov(["clean", "--profraw-only"]))) return undefined;
-    const ran = await Promise.all(runs.map((run) => llvmCov(["--quiet", "--no-report", ...run])));
-    if (ran.includes(false)) return undefined;
-    if (!(await llvmCov(["report", "--lcov", "--output-path", report]))) return undefined;
+    // What an earlier run counted is removed first.
+    if (!(await llvmCov(["clean", "--profraw-only"], env)).passed) return undefined;
+    const ran = await runCargoTests(targets, units, env);
+    if (!ran.passed) {
+      // A test that fails under coverage alone is named.
+      process.stdout.write(ran.said);
+      return undefined;
+    }
+    if (!(await llvmCov(["report", "--lcov", "--output-path", report], env)).passed) return undefined;
     return readFileSync(report, "utf8");
   } finally {
     rmSync(output, { recursive: true, force: true });

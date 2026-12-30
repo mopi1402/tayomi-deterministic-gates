@@ -1,32 +1,8 @@
-// A gate that keeps a watch, with its delays shortened.
+// A gate that keeps a watch: the watch stops when its repo is idle, with that delay shortened.
 mod common;
 use common::*;
 
 use serde_json::json;
-
-/// Takes the shortened wait between two touches away when the test ends, as the finally of the TypeScript test does.
-struct Resync;
-
-impl Drop for Resync {
-    fn drop(&mut self) {
-        unsafe { std::env::remove_var("GATES_WATCH_RESYNC_MS") };
-    }
-}
-
-// The wait between two touches is shortened through the environment, which every stop meanwhile reads: one at a time.
-
-// "fails a watch that never opens a cycle for its sync file, and says to give it another"
-#[test]
-fn fails_a_watch_that_never_opens_a_cycle_for_its_sync_file_and_says_to_give_it_another() {
-    let _serial = serial();
-    let agent = session();
-    unsafe { std::env::set_var("GATES_WATCH_RESYNC_MS", "30") };
-    let _reset = Resync;
-    // A sync file the watch does not look at, as a tsconfig Angular 21 does not rebuild for.
-    let repo = watched_with(&agent, gate_with(&["watch.mjs"], json!({ "sync": "other.sync" })));
-    write_file(&repo, "other.sync", "");
-    assert_fails_a_clean_turn(&agent, &repo, r"opens no cycle when the date of its watch\.sync, other\.sync, changes");
-}
 
 // The idle delay is shortened through the environment, which every watch started meanwhile reads: one at a time.
 

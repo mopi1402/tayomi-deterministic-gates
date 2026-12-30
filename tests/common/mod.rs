@@ -4,7 +4,7 @@
 
 use deterministic_gates::check::CheckedTurn;
 use deterministic_gates::hook::handle_hook;
-use deterministic_gates::run::Outcome;
+use deterministic_gates::outcome::Outcome;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -19,7 +19,7 @@ static SUPERVISOR: Once = Once::new();
 /// would otherwise be the test program itself.
 pub fn serial() -> MutexGuard<'static, ()> {
     SUPERVISOR.call_once(|| {
-        let _ = deterministic_gates::watch::SUPERVISOR.set(env!("CARGO_BIN_EXE_deterministic-gates").into());
+        let _ = deterministic_gates::engine::SUPERVISOR.set(env!("CARGO_BIN_EXE_deterministic-gates").into());
     });
     SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
@@ -70,13 +70,6 @@ pub fn write_file(repo: &str, file: &str, text: &str) {
     let path = join(repo, file);
     std::fs::create_dir_all(Path::new(&path).parent().expect("a parent")).expect("folders");
     std::fs::write(&path, text).expect("file written");
-}
-
-/// Writes files in a repo, each by its path from the root, with the folders it needs.
-pub fn write_files(repo: &str, files: &[(&str, &str)]) {
-    for (file, text) in files {
-        write_file(repo, file, text);
-    }
 }
 
 pub fn write_gates(repo: &str, gates: &[Value]) {
@@ -437,14 +430,6 @@ pub fn past_first_cycle(agent: &Agent, repo: &str) {
     write_file(repo, "a.ts", "still fine");
     agent.stop(repo);
     agent.prompt(repo);
-}
-
-/// The stop of a turn that breaks a file the watch never reads: the fake one only reads the .ts files at the root, as
-/// a build never reaches a file no test imports.
-pub fn stop_on_unread_file(agent: &Agent, repo: &str) -> Answer {
-    agent.prompt(repo);
-    write_file(repo, "unused/b.ts", "broken");
-    agent.stop(repo)
 }
 
 /// The watch another version of the engine started for the tests gate of the repo, which these sessions use: a process

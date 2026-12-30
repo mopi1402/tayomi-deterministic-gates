@@ -2,10 +2,11 @@
 mod common;
 use common::*;
 
+use deterministic_gates::command::{Command, command_of, missing_tool};
+use deterministic_gates::compare::new_lines;
 use deterministic_gates::config::Gate;
-use deterministic_gates::run::{
-    Command, arguments_of, check, command_of, failed, files_of, missing_tool, new_lines, whole_project,
-};
+use deterministic_gates::outcome::failed;
+use deterministic_gates::run::{arguments_of, check, files_of, whole_project};
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
@@ -454,8 +455,8 @@ fn heads_the_list_of_a_helper_with_its_own_line_unless_the_repo_replaces_the_pro
     let _serial = serial();
     // The environment of the TypeScript test is the answer it gives here: empty, then with GATES_PROMPT_REPLACED set.
     assert_eq!(
-        deterministic_gates::run::headed("New clones: factor out.", &["a ~ b"], false),
+        deterministic_gates::helpers::headed("New clones: factor out.", &["a ~ b"], false),
         "New clones: factor out.\na ~ b"
     );
-    assert_eq!(deterministic_gates::run::headed("New clones: factor out.", &["a ~ b"], true), "a ~ b");
+    assert_eq!(deterministic_gates::helpers::headed("New clones: factor out.", &["a ~ b"], true), "a ~ b");
 }

@@ -4,8 +4,8 @@ use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn};
 use deterministic_gates::config::{GatesFiles, gates_of, read_gates_files};
+use deterministic_gates::outcome::Outcome;
 use deterministic_gates::report_cache::cached_reports;
-use deterministic_gates::run::Outcome;
 use deterministic_gates::snapshot::snapshot;
 use deterministic_gates::turn_state::{SendBacks, TurnState, read_turn, write_turn};
 use serde_json::{Value, json};
