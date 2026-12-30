@@ -20,7 +20,7 @@
     "catalog": "node scripts/catalog.ts",
     "check": "tsc && prettier --check . && node --test \"helpers/**/*.test.ts\" \"scripts/*.test.ts\" \"hooks/*.test.ts\"",
     "test": "node --test \"helpers/**/*.test.ts\" \"scripts/*.test.ts\" \"hooks/*.test.ts\"",
-    "integration": "node --test \"integration/*.test.ts\""
+    "integration": "node --test --test-global-setup=integration/temp.ts \"integration/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "24.19.2",
