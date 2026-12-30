@@ -1,5 +1,6 @@
 // A gate that keeps a watch: the files created or deleted since it started.
 mod common;
+use common::watch::*;
 use common::*;
 
 use serde_json::json;

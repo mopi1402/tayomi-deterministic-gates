@@ -1,5 +1,6 @@
 // A gate that keeps a watch: how a watch starts, starts again, and leaves the one of another version.
 mod common;
+use common::watch::*;
 use common::*;
 
 use serde_json::json;

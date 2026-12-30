@@ -1,5 +1,6 @@
 // A gate that keeps a watch: the watch stops when its repo is idle, with that delay shortened.
 mod common;
+use common::watch::*;
 use common::*;
 
 use serde_json::json;

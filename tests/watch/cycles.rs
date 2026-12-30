@@ -1,4 +1,5 @@
 // The turn is judged on the last cycle of the watch.
+use crate::common::watch::*;
 use crate::common::*;
 use crate::sim::Sim;
 use crate::world::Habits;

@@ -1,7 +1,13 @@
 use crate::config::GatesFiles;
 use crate::head::There;
-use crate::js::{is_string_record, join, read_json_file, string_array, tmpdir, word_chars};
+use crate::js::{join, read_json_file, string_array, tmpdir, word_chars};
 use serde_json::{Map, Value, json};
+
+mod shape;
+mod stored;
+
+use shape::is_session_state;
+use stored::{turn_of, turn_value};
 
 /** A red gate the agent chose to leave, with why, bound to the fingerprint of the report it saw. */
 #[derive(Clone, Debug)]
@@ -39,62 +45,6 @@ pub struct TurnState {
 
 type Record = Map<String, Value>;
 
-fn absent_or(value: Option<&Value>, is: impl Fn(&Value) -> bool) -> bool {
-    value.is_none_or(is)
-}
-
-fn is_gates_files(value: &Value) -> bool {
-    value.as_object().is_some_and(|files| {
-        absent_or(files.get("shared"), Value::is_string) && absent_or(files.get("local"), Value::is_string)
-    })
-}
-
-fn is_waiver(value: &Value) -> bool {
-    value.as_object().is_some_and(|waiver| {
-        waiver.get("reason").is_some_and(Value::is_string) && waiver.get("report").is_some_and(Value::is_string)
-    })
-}
-
-fn is_send_backs(value: &Value) -> bool {
-    value.as_object().is_some_and(|sent| {
-        sent.get("count").is_some_and(Value::is_number)
-            && sent.get("waivers").and_then(Value::as_object).is_some_and(|waivers| waivers.values().all(is_waiver))
-            && sent.get("reports").is_some_and(is_string_record)
-    })
-}
-
-fn is_turn_state(value: &Value) -> bool {
-    value.as_object().is_some_and(|turn| {
-        turn.get("start").is_some_and(Value::is_string)
-            && absent_or(turn.get("head"), Value::is_string)
-            && absent_or(turn.get("at"), Value::is_number)
-            && turn.get("baselines").is_some_and(is_string_record)
-            && turn.get("config").is_some_and(is_gates_files)
-            && turn.get("checked").is_some_and(Value::is_boolean)
-            && absent_or(turn.get("sendBacks"), is_send_backs)
-    })
-}
-
-fn is_there(value: &Value) -> bool {
-    value.as_object().is_some_and(|there| {
-        there.get("known").and_then(string_array).is_some() && there.get("made").and_then(string_array).is_some()
-    })
-}
-
-fn all(value: &Value, is: impl Fn(&Value) -> bool) -> bool {
-    value.as_object().is_some_and(|record| record.values().all(is))
-}
-
-fn is_session_state(value: &Value) -> bool {
-    value.as_object().is_some_and(|state| {
-        absent_or(state.get("current"), Value::is_string)
-            && state.get("turns").is_some_and(|turns| all(turns, is_turn_state))
-            && absent_or(state.get("told"), |told| all(told, |list| string_array(list).is_some()))
-            && absent_or(state.get("conductTold"), |told| string_array(told).is_some())
-            && absent_or(state.get("there"), |there| all(there, is_there))
-    })
-}
-
 fn state_file(session: &str) -> String {
     join(&[&tmpdir(), &format!("gates-session-{}.json", word_chars(session))])
 }
@@ -113,90 +63,6 @@ fn read_session(session: &str) -> Record {
 fn write_session(session: &str, state: Record) -> Result<(), String> {
     let file = state_file(session);
     std::fs::write(&file, Value::Object(state).to_string()).map_err(|error| format!("{error}, write {file}"))
-}
-
-fn pairs(value: Option<&Value>) -> Vec<(String, String)> {
-    let record = value.and_then(Value::as_object);
-    record
-        .map(|record| {
-            record.iter().map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string())).collect()
-        })
-        .unwrap_or_default()
-}
-
-fn record_of(pairs: &[(String, String)]) -> Value {
-    Value::Object(pairs.iter().map(|(key, value)| (key.clone(), Value::String(value.clone()))).collect())
-}
-
-fn text(value: Option<&Value>) -> Option<String> {
-    value.and_then(Value::as_str).map(str::to_string)
-}
-
-fn turn_of(value: &Value) -> TurnState {
-    let sent = value.get("sendBacks").map(|sent| SendBacks {
-        count: sent.get("count").and_then(Value::as_f64).unwrap_or(0.0),
-        waivers: sent
-            .get("waivers")
-            .and_then(Value::as_object)
-            .map(|waivers| {
-                waivers
-                    .iter()
-                    .map(|(gate, waiver)| {
-                        let field = |name: &str| text(waiver.get(name)).unwrap_or_default();
-                        (gate.clone(), Waiver { reason: field("reason"), report: field("report") })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-        reports: pairs(sent.get("reports")),
-    });
-    TurnState {
-        start: text(value.get("start")).unwrap_or_default(),
-        head: text(value.get("head")),
-        at: value.get("at").and_then(Value::as_f64).map(|at| at as i64),
-        baselines: pairs(value.get("baselines")),
-        config: GatesFiles {
-            shared: text(value.get("config").and_then(|config| config.get("shared"))),
-            local: text(value.get("config").and_then(|config| config.get("local"))),
-        },
-        checked: value.get("checked").and_then(Value::as_bool).unwrap_or(false),
-        send_backs: sent,
-    }
-}
-
-fn whole(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 9e15 { json!(number as i64) } else { json!(number) }
-}
-
-fn turn_value(turn: &TurnState) -> Value {
-    let mut value = Record::new();
-    value.insert("start".into(), json!(turn.start));
-    if let Some(head) = &turn.head {
-        value.insert("head".into(), json!(head));
-    }
-    if let Some(at) = turn.at {
-        value.insert("at".into(), json!(at));
-    }
-    value.insert("baselines".into(), record_of(&turn.baselines));
-    let mut config = Record::new();
-    if let Some(shared) = &turn.config.shared {
-        config.insert("shared".into(), json!(shared));
-    }
-    if let Some(local) = &turn.config.local {
-        config.insert("local".into(), json!(local));
-    }
-    value.insert("config".into(), Value::Object(config));
-    value.insert("checked".into(), json!(turn.checked));
-    if let Some(sent) = &turn.send_backs {
-        let waivers: Record = sent
-            .waivers
-            .iter()
-            .map(|(gate, waiver)| (gate.clone(), json!({ "reason": waiver.reason, "report": waiver.report })))
-            .collect();
-        let reports = record_of(&sent.reports);
-        value.insert("sendBacks".into(), json!({ "count": whole(sent.count), "waivers": waivers, "reports": reports }));
-    }
-    Value::Object(value)
 }
 
 /** The turn of a repo: the one in progress, or one interrupted before it was checked. */
@@ -235,6 +101,11 @@ pub fn write_there(session: &str, root: &str, there: &There) -> Result<(), Strin
     all.insert(root.to_string(), json!({ "known": there.known, "made": there.made }));
     state.insert("there".into(), Value::Object(all));
     write_session(session, state)
+}
+
+/** Forgets the session whole, once it ends: a session that resumes starts as a new one does. */
+pub fn forget_session(session: &str) {
+    let _ = std::fs::remove_file(state_file(session));
 }
 
 /** Ends the turn in progress without a check, as a prompt from a folder with no gates, or a failed start, does. */

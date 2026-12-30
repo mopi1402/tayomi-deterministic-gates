@@ -6,7 +6,8 @@ use crate::report::{broken, failures, summary, tools_missing, tools_to_install};
 use crate::send_back::{Judged, judge, waives_of};
 use crate::snapshot::Git;
 use crate::turn_state::{
-    TurnState, forget_conduct, forget_told, forget_turn, read_turn, tell_conduct_once, tell_once, turn_root, write_turn,
+    TurnState, forget_conduct, forget_session, forget_told, forget_turn, read_turn, tell_conduct_once, tell_once,
+    turn_root, write_turn,
 };
 use crate::waive::hide_waives;
 use crate::watch::end_session;
@@ -182,9 +183,11 @@ pub fn handle_hook(git: &dyn Git, event: &str, text: &str) -> Res<Option<Value>>
         session_hook(git, &session, &cwd);
         return Ok(None);
     }
-    // Codex gives a session that ends 3 s at most: the hook only stops the watches no other session uses.
+    // Codex gives a session that ends 3 s at most: the hook only stops the watches no other session uses, and
+    // removes what the session kept.
     if event == "session-end" {
         end_session(&session);
+        forget_session(&session);
         return Ok(None);
     }
     Ok(if event == "turn-start" {

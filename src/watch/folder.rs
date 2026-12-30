@@ -117,11 +117,15 @@ pub(super) fn leave_other_versions(session: &str, root: &str, gate: &Gate) {
     }
 }
 
-/** The session no longer uses the watch, which stops once no session does: the watch and every process it started. */
+/**
+ * The session no longer uses the watch, which stops once no session does: the watch and every process it started.
+ * Its folder goes with it: nobody is left to read it, and the system empties its temporary folder late, or never.
+ */
 fn leave(folder: &str, session: &str) {
     remove(&session_file(folder, session));
     if read_dir(&join(&[folder, "sessions"])).is_empty() {
         stop(folder);
+        let _ = std::fs::remove_dir_all(folder);
     }
 }
 

@@ -8,6 +8,10 @@
 - `no-new-suppressions` knows the `allow` and `expect` attributes of Rust, and `rustfmt::skip`
 - `no-new-long-files`, in the gates of any repo: refuses a file the turn left above a number of lines
 
+### Fixed
+
+- A session that ends removes its state, and the folder of a watch no session uses any more, from the temporary folder
+
 ## 1.0.1
 
 ### Changed

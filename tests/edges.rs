@@ -1,5 +1,6 @@
 // Cases at the edges: each one closes a hole the mutation tests of run and check found.
 mod common;
+use common::watch::*;
 use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn};

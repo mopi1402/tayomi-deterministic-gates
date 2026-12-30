@@ -1,5 +1,7 @@
 // A gate that keeps a watch: the sessions that share a watch, and when it stops.
 mod common;
+use common::temp::left_in_temp;
+use common::watch::*;
 use common::*;
 
 use deterministic_gates::hook::handle_hook;
@@ -36,6 +38,24 @@ fn stops_the_watch_when_the_last_session_of_its_repo_ends_and_keeps_it_while_ano
     assert_eq!(events(&repo, 1), ["started"]);
     other.end(&repo);
     assert_eq!(events(&repo, 2), ["started", "stopped"]);
+}
+
+// A session that ends leaves nothing behind: the system empties its temporary folder late, or never.
+#[test]
+fn leaves_nothing_in_the_temporary_folder_once_the_last_session_of_a_watch_ends() {
+    let _serial = serial();
+    let agent = session();
+    let repo = watched_with(&agent, gate_with(&["watch.mjs", "events.log"], json!({})));
+    agent.start(&repo, "startup");
+    agent.prompt(&repo);
+    let version = deterministic_gates::engine::engine_version().expect("a version");
+    let folder = watch_folder(&repo, &version);
+    assert!(exists(&folder), "the watch keeps a folder while it runs");
+    assert_ne!(left_in_temp(&agent), [] as [String; 0], "the session keeps its state while it lasts");
+    agent.end(&repo);
+    assert_eq!(events(&repo, 2), ["started", "stopped"]);
+    assert!(!exists(&folder), "the folder of the watch is still there");
+    assert_eq!(left_in_temp(&agent), [] as [String; 0]);
 }
 
 // "asks to install a watch program this machine does not have, and leaves the gate off"

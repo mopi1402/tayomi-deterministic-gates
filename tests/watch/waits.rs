@@ -1,4 +1,5 @@
 // A watch that is slow to answer, misses a change, or does not answer in time.
+use crate::common::watch::*;
 use crate::common::*;
 use crate::world::Habits;
 use crate::{judged, simulated};
