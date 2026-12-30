@@ -14,26 +14,8 @@ use deterministic_gates::turn_state::read_turn;
 use serde_json::{Value, json};
 use std::time::Instant;
 
-fn texts(list: &[&str]) -> Vec<String> {
-    list.iter().map(|text| text.to_string()).collect()
-}
-
 fn gate(run: &[&str], compared: bool, timeout_seconds: f64) -> Gate {
-    Gate {
-        name: "gate".into(),
-        files: "\\.ts$".into(),
-        run: texts(run),
-        compared,
-        ignore_lines: None,
-        line_key: None,
-        timeout_seconds,
-        watch: None,
-        max_report_chars: None,
-        omit_lines: None,
-        prompt: None,
-        broken_exit_codes: None,
-        each: None,
-    }
+    gate_of("gate", "\\.ts$", run, compared, timeout_seconds)
 }
 
 // The folder a test of one gate runs in, removed after it.
@@ -70,7 +52,7 @@ fn fails_on_a_command_it_may_not_run_and_says_so_where_a_missing_one_is_broken()
     let _serial = serial();
     let root = root();
     write_file(&root.path, "bin/tool", "#!/bin/sh\nexit 0\n");
-    let outcome = check(&root.path, &gate(&["bin/tool"], false, 60.0), &texts(&["a.ts"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &gate(&["bin/tool"], false, 60.0), &strings(&["a.ts"]), "abc", None, false, &[]);
     assert!(!outcome.ok);
     assert!(!outcome.broken);
     assert_eq!(outcome.output, "exit code EACCES, no output");
@@ -83,7 +65,7 @@ fn passes_with_a_report_of_two_megabytes() {
     let _serial = serial();
     let root = root();
     write_file(&root.path, "tool.mjs", "process.stdout.write(\"x\".repeat(2 * 1024 * 1024))");
-    let outcome = check(&root.path, &gate(&["tool.mjs"], false, 60.0), &texts(&["a.ts"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &gate(&["tool.mjs"], false, 60.0), &strings(&["a.ts"]), "abc", None, false, &[]);
     assert!(outcome.ok);
     assert_eq!(outcome.output.len(), 2 * 1024 * 1024);
 }
@@ -126,7 +108,7 @@ fn keeps_the_report_of_each_compared_gate_as_the_turn_starts() {
         .map(|turn| turn.baselines.into_iter().map(|(name, _)| name).collect())
         .unwrap_or_default();
     names.sort();
-    assert_eq!(names, texts(&["clones", "dead"]));
+    assert_eq!(names, strings(&["clones", "dead"]));
 }
 
 #[test]

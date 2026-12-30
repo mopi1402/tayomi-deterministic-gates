@@ -12,39 +12,17 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::sync::OnceLock;
 
-fn texts(list: &[&str]) -> Vec<String> {
-    list.iter().map(|text| text.to_string()).collect()
-}
-
-fn gate(name: &str, files: &str, run: &[&str], compared: bool, timeout_seconds: f64) -> Gate {
-    Gate {
-        name: name.into(),
-        files: files.into(),
-        run: texts(run),
-        compared,
-        ignore_lines: None,
-        line_key: None,
-        timeout_seconds,
-        watch: None,
-        max_report_chars: None,
-        omit_lines: None,
-        prompt: None,
-        broken_exit_codes: None,
-        each: None,
-    }
-}
-
 fn lint() -> Gate {
-    gate("lint", "\\.tsx?$", &["eslint", "--max-warnings", "0", "{files}"], false, 60.0)
+    gate_of("lint", "\\.tsx?$", &["eslint", "--max-warnings", "0", "{files}"], false, 60.0)
 }
 
 // The lint gate with another command.
 fn lint_running(run: &[&str]) -> Gate {
-    Gate { run: texts(run), ..lint() }
+    Gate { run: strings(run), ..lint() }
 }
 
 fn compared() -> Gate {
-    gate("dead", "", &["tool.mjs"], true, 5.0)
+    gate_of("dead", "", &["tool.mjs"], true, 5.0)
 }
 
 // The folder each test runs in, made before it and removed after it.
@@ -110,16 +88,16 @@ fn no_project() -> Vec<String> {
 #[test]
 fn keeps_the_changed_files_the_gate_looks_at() {
     let _serial = serial();
-    assert_eq!(files_of(&lint(), &texts(&["README.md", "src/a.ts", "src/b.tsx"])), ["src/a.ts", "src/b.tsx"]);
+    assert_eq!(files_of(&lint(), &strings(&["README.md", "src/a.ts", "src/b.tsx"])), ["src/a.ts", "src/b.tsx"]);
 }
 
 // "expands {files} into the files and {turn} into the commit"
 #[test]
 fn expands_files_into_the_files_and_turn_into_the_commit() {
     let _serial = serial();
-    assert_eq!(arguments_of(&lint(), &texts(&["a.ts", "b.ts"]), "abc", &[]), ["--max-warnings", "0", "a.ts", "b.ts"]);
+    assert_eq!(arguments_of(&lint(), &strings(&["a.ts", "b.ts"]), "abc", &[]), ["--max-warnings", "0", "a.ts", "b.ts"]);
     let clones = lint_running(&["jscpd", "--baseline-from-ref", "{turn}"]);
-    assert_eq!(arguments_of(&clones, &texts(&["a.ts"]), "abc", &[]), ["--baseline-from-ref", "abc"]);
+    assert_eq!(arguments_of(&clones, &strings(&["a.ts"]), "abc", &[]), ["--baseline-from-ref", "abc"]);
 }
 
 #[test]
@@ -268,7 +246,7 @@ fn never_keeps_as_reported_elsewhere_a_line_of_a_file_the_turn_changed_which_the
     let before = "src/a.ts: TS1 at `let x = a;`\tMaybe undefined\nsrc/c.ts: TS2 at `for (v of c)`\tNot iterable";
     let after = "src/b.ts: TS1 at `let y = b;`\tMaybe undefined\nsrc/d.ts: TS2 at `for (w of d)`\tNot iterable";
     assert_eq!(
-        new_lines(before, after, None, Some(FILE), &texts(&["src/a.ts", "src/b.ts"])),
+        new_lines(before, after, None, Some(FILE), &strings(&["src/a.ts", "src/b.ts"])),
         ["src/b.ts: TS1 at `let y = b;`\tMaybe undefined"]
     );
 }
@@ -280,7 +258,7 @@ fn runs_a_python_script_of_the_repo() {
     let root = root();
     write_file(&root.path, "check.py", "import sys\nprint(\"bad: \" + sys.argv[1])\nsys.exit(1)\n");
     let python = lint_running(&["check.py", "{files}"]);
-    let outcome = check(&root.path, &python, &texts(&["a.py"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &python, &strings(&["a.py"]), "abc", None, false, &[]);
     assert!(!outcome.ok);
     assert_eq!(outcome.output, "bad: a.py");
 }
@@ -291,7 +269,7 @@ fn runs_a_program_of_the_path() {
     let _serial = serial();
     let root = root();
     let git = lint_running(&["git", "--version"]);
-    let outcome = check(&root.path, &git, &texts(&["a.go"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &git, &strings(&["a.go"]), "abc", None, false, &[]);
     assert!(outcome.ok);
     assert!(matches(&outcome.output, "^git version", ""), "{}", outcome.output);
 }
@@ -303,7 +281,7 @@ fn strips_the_colours_a_tool_prints_despite_no_color_and_the_root_from_the_paths
     let root = root();
     let coloured = format!("\x1b[31m{}\x1b[0m: bad\n", join(&root.path, "src/a.ts"));
     root.tool(&format!("process.stdout.write({}); process.exit(1)", json!(coloured)));
-    let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &texts(&["a.ts"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &strings(&["a.ts"]), "abc", None, false, &[]);
     assert!(!outcome.ok);
     assert_eq!(outcome.output, format!("{}: bad", "src/a.ts"));
 }
@@ -327,7 +305,7 @@ fn runs_a_package_and_a_script_of_the_repo_on_the_node_the_repo_pins_and_its_too
     root.tool(says);
     let bin = "node_modules/.bin";
     for name in ["say", "tool.mjs"] {
-        let outcome = check(&root.path, &lint_running(&[name]), &texts(&["a.ts"]), "abc", None, false, &[]);
+        let outcome = check(&root.path, &lint_running(&[name]), &strings(&["a.ts"]), "abc", None, false, &[]);
         assert_eq!(outcome.output, format!("yes {bin}"), "{name}");
     }
 }
@@ -338,7 +316,7 @@ fn fails_when_its_command_is_not_installed_instead_of_breaking_the_whole_check()
     let _serial = serial();
     let root = root();
     let missing = lint_running(&["no-such-tool", "{files}"]);
-    let outcome = check(&root.path, &missing, &texts(&["a.ts"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &missing, &strings(&["a.ts"]), "abc", None, false, &[]);
     assert!(!outcome.ok);
     assert!(outcome.broken);
     assert!(matches(&outcome.output, "no-such-tool is not installed", ""), "{}", outcome.output);
@@ -349,7 +327,7 @@ fn fails_when_its_command_is_not_installed_instead_of_breaking_the_whole_check()
 fn broke_rather_than_found_a_problem_when_it_exits_with_a_code_the_gate_names_as_such() {
     let _serial = serial();
     let root = root();
-    let files = texts(&["a.ts"]);
+    let files = strings(&["a.ts"]);
     root.tool("console.log(\"Cannot find module\"); process.exit(2)");
     let lint = Gate { broken_exit_codes: Some(vec![2]), ..lint_running(&["tool.mjs"]) };
     assert!(check(&root.path, &lint, &files, "abc", None, false, &[]).broken);
@@ -365,7 +343,7 @@ fn says_the_exit_code_of_a_gate_that_fails_without_a_word_instead_of_an_empty_re
     let _serial = serial();
     let root = root();
     root.tool("process.exit(3)");
-    let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &texts(&["a.ts"]), "abc", None, false, &[]);
+    let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &strings(&["a.ts"]), "abc", None, false, &[]);
     assert!(!outcome.ok);
     assert_eq!(outcome.output, "exit code 3, no output");
 }

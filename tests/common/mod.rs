@@ -15,6 +15,7 @@ pub mod watch;
 pub use repos::{MEMORY, REAL, Repos};
 
 use deterministic_gates::check::CheckedTurn;
+use deterministic_gates::config::Gate;
 use deterministic_gates::hook::handle_hook;
 use deterministic_gates::outcome::Outcome;
 use deterministic_gates::snapshot::Git;
@@ -360,4 +361,23 @@ pub fn with(gate: &Value, fields: Value) -> Value {
 
 pub fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|text| text.to_string()).collect()
+}
+
+/// A gate as the gates files give it, with the fields these tests set and nothing in the others.
+pub fn gate_of(name: &str, files: &str, run: &[&str], compared: bool, timeout_seconds: f64) -> Gate {
+    Gate {
+        name: name.into(),
+        files: files.into(),
+        run: strings(run),
+        compared,
+        ignore_lines: None,
+        line_key: None,
+        timeout_seconds,
+        watch: None,
+        max_report_chars: None,
+        omit_lines: None,
+        prompt: None,
+        broken_exit_codes: None,
+        each: None,
+    }
 }
