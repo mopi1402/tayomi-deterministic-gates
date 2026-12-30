@@ -52,6 +52,8 @@ fn leaves_nothing_in_the_temporary_folder_once_the_last_session_of_a_watch_ends(
     let folder = watch_folder(&repo, &version);
     assert!(exists(&folder), "the watch keeps a folder while it runs");
     assert_ne!(left_in_temp(&agent), [] as [String; 0], "the session keeps its state while it lasts");
+    // A watch stopped before its program has started says nothing of its life.
+    assert_eq!(events(&repo, 1), ["started"]);
     agent.end(&repo);
     assert_eq!(events(&repo, 2), ["started", "stopped"]);
     assert!(!exists(&folder), "the folder of the watch is still there");
