@@ -14,13 +14,17 @@ use std::time::{Duration, Instant};
 static SERIAL: Mutex<()> = Mutex::new(());
 static SUPERVISOR: Once = Once::new();
 
-/// Held by a test for as long as it runs: the tests of a file run one after the other, as node --test runs them, since
-/// some of them set the environment of the whole program. It also names the program a watch is supervised by, which
-/// would otherwise be the test program itself.
-pub fn serial() -> MutexGuard<'static, ()> {
+/// Names the program a watch is supervised by, which would otherwise be the test program itself.
+pub fn supervised() {
     SUPERVISOR.call_once(|| {
         let _ = deterministic_gates::engine::SUPERVISOR.set(env!("CARGO_BIN_EXE_deterministic-gates").into());
     });
+}
+
+/// Held by a test for as long as it runs: the tests of a file run one after the other, as node --test runs them, since
+/// some of them set the environment of the whole program.
+pub fn serial() -> MutexGuard<'static, ()> {
+    supervised();
     SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -382,27 +386,6 @@ pub fn assert_fails_a_clean_turn(agent: &Agent, repo: &str, why: &str) {
     assert!(matches(&said(&stopped, "reason"), why, ""), "reason: {}", said(&stopped, "reason"));
 }
 
-/// Runs with the idle delay of the watches shortened to the given milliseconds. The test holds serial().
-pub fn idle_after(ms: u64, run: impl FnOnce()) {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            unsafe { std::env::remove_var("GATES_WATCH_IDLE_MS") };
-        }
-    }
-    unsafe { std::env::set_var("GATES_WATCH_IDLE_MS", ms.to_string()) };
-    let _reset = Reset;
-    run();
-}
-
-/// A repo whose session started 1.2 s ago, with a watch that writes its life in events.log.
-pub fn started_a_while_ago(agent: &Agent) -> String {
-    let repo = watched_with(agent, gate_with(&["watch.mjs", "events.log"], json!({})));
-    agent.start(&repo, "startup");
-    sleep(1200);
-    repo
-}
-
 /// A compared watch: no failed pattern, it fails on the lines its last cycle added to the one the turn started on.
 pub fn compared() -> Value {
     let mut entry = gate_with(&["watch.mjs"], json!({ "failed": null }));
@@ -412,10 +395,15 @@ pub fn compared() -> Value {
 
 /// What the watch of the repo wrote of its life, once it wrote that many lines, and a while after for any other.
 pub fn events(repo: &str, lines: usize) -> Vec<String> {
+    events_within(repo, lines, 3000)
+}
+
+/// The same, for lines that may take longer than 3 s to come: waited for that many milliseconds at most.
+pub fn events_within(repo: &str, lines: usize, ms: u64) -> Vec<String> {
     let file = join(repo, "events.log");
     let read = || read(&file).split('\n').filter(|line| !line.is_empty()).map(str::to_string).collect::<Vec<_>>();
     let mut waited = 0;
-    while waited < 3000 && read().len() < lines {
+    while waited < ms && read().len() < lines {
         sleep(50);
         waited += 50;
     }
@@ -432,6 +420,14 @@ pub fn past_first_cycle(agent: &Agent, repo: &str) {
     agent.prompt(repo);
 }
 
+/// Where the engine of a version keeps the watch of the tests gate of the repo: what a hook and the supervisor of the
+/// watch tell each other goes through its files.
+pub fn watch_folder(repo: &str, version: &str) -> String {
+    let real = std::fs::canonicalize(repo).expect("the repo").to_string_lossy().into_owned();
+    let key = deterministic_gates::js::sha16(&format!("{real}\0tests"));
+    join(&tmpdir(), &format!("gates-watch-{key}-{version}"))
+}
+
 /// The watch another version of the engine started for the tests gate of the repo, which these sessions use: a process
 /// that leads a group of its own, as the supervisor of a watch does.
 pub struct OtherWatch {
@@ -441,9 +437,7 @@ pub struct OtherWatch {
 
 pub fn watch_of_another_version(repo: &str, sessions: &[&str]) -> OtherWatch {
     use std::os::unix::process::CommandExt;
-    let real = std::fs::canonicalize(repo).expect("the repo").to_string_lossy().into_owned();
-    let key = deterministic_gates::js::sha16(&format!("{real}\0tests"));
-    let folder = join(&tmpdir(), &format!("gates-watch-{key}-0.0.1"));
+    let folder = watch_folder(repo, "0.0.1");
     let watch = Command::new("node")
         .args(["-e", "setInterval(() => {}, 1000)"])
         .stdin(Stdio::null())

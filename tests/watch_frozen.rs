@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 // "judges a change the watch missed, when a change of another file opens the cycle its own touch did not"
 #[test]
 fn judges_a_change_the_watch_missed_when_a_change_of_another_file_opens_the_cycle_its_own_touch_did_not() {
-    let _serial = serial();
+    supervised();
     let agent = session();
     // The watch says its first cycle has ended 600 ms before it looks for changes: a touch made in between is lost.
     let repo = watched_with(&agent, gate_with(&["watch.mjs", "events.log", "100", "1500", "", "600"], json!({})));
@@ -39,15 +39,17 @@ fn judges_a_change_the_watch_missed_when_a_change_of_another_file_opens_the_cycl
     assert_sent_back_for(&stopped, "a.ts");
 }
 
+/// A repo whose watch reads only the .ts files there were when it started, and says so to the engine.
+fn listing_as_it_starts(agent: &Agent) -> String {
+    watched_with(agent, gate_with(&["watch.mjs", "events.log", "300", "0", "known"], json!({ "frozen": "\\.ts$" })))
+}
+
 // "starts the watch again for a file created since it started, when it lists such files only as it starts"
 #[test]
 fn starts_the_watch_again_for_a_file_created_since_it_started_when_it_lists_such_files_only_as_it_starts() {
-    let _serial = serial();
+    supervised();
     let agent = session();
-    let repo = watched_with(
-        &agent,
-        gate_with(&["watch.mjs", "events.log", "300", "0", "known"], json!({ "frozen": "\\.ts$" })),
-    );
+    let repo = listing_as_it_starts(&agent);
     past_first_cycle(&agent, &repo);
     write_file(&repo, "b.ts", "broken");
     let stopped = agent.stop(&repo);
@@ -60,12 +62,9 @@ fn starts_the_watch_again_for_a_file_created_since_it_started_when_it_lists_such
 // "starts the watch again for a file deleted since it started, when it lists such files only as it starts"
 #[test]
 fn starts_the_watch_again_for_a_file_deleted_since_it_started_when_it_lists_such_files_only_as_it_starts() {
-    let _serial = serial();
+    supervised();
     let agent = session();
-    let repo = watched_with(
-        &agent,
-        gate_with(&["watch.mjs", "events.log", "300", "0", "known"], json!({ "frozen": "\\.ts$" })),
-    );
+    let repo = listing_as_it_starts(&agent);
     write_file(&repo, "b.ts", "fine");
     past_first_cycle(&agent, &repo);
     remove(&join(&repo, "b.ts"));
@@ -77,7 +76,7 @@ fn starts_the_watch_again_for_a_file_deleted_since_it_started_when_it_lists_such
 // "keeps the watch for a file created since it started, when it finds such files itself"
 #[test]
 fn keeps_the_watch_for_a_file_created_since_it_started_when_it_finds_such_files_itself() {
-    let _serial = serial();
+    supervised();
     let agent = session();
     let repo = watched_with(&agent, gate_with(&["watch.mjs", "events.log"], json!({})));
     past_first_cycle(&agent, &repo);
