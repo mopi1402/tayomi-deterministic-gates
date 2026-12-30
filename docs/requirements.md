@@ -45,7 +45,7 @@ The engine itself needs no Node, and runs the `no-new-suppressions` gate itself:
 | Go         | none                                                                                                                                                     |
 | Rust       | `related-tests`, `no-new-crap`                                                                                                                           |
 | Python     | none                                                                                                                                                     |
-| Any repo   | none                                                                                                                                                     |
+| Any repo   | `no-new-long-files`                                                                                                                                      |
 
 The Node used is the one the repo pins as a package, or else the one on the `PATH`. On a Node before 24.2, such a gate does not run and is told as a missing tool is, with the version found. It is never green.
 

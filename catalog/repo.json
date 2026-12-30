@@ -19,6 +19,16 @@
       }
     },
     {
+      "description": "Fails on the files the turn left too long: one it created above the limit, and one it made longer while above it. A long file is a sign that it holds several jobs, and an agent adds to the file it is in sooner than it opens another. An old long file is refused only once the turn adds lines to it, and one the turn moved or split is compared with the file it came from. Every line counts, the empty ones and the comments too. The limit is 300 lines: give --max and a number for another, and one gate per kind of file, each with its files and its limit, where the tests may be longer than the code. The whole check names every file above the limit.",
+      "requires": [],
+      "gate": {
+        "name": "no-new-long-files",
+        "severity": "error",
+        "files": "\\.(ts|tsx|js|jsx|mjs|cjs|rs|go|py)$",
+        "run": ["{engine}/helpers/long-files.ts", "{turn}", "--max", "300", "{files}"]
+      }
+    },
+    {
       "description": "Checks that every link of a Markdown file leads to a file and a heading that exist. An agent that moves or renames a file rarely looks for the pages that link to it. It needs a .remarkrc.json that names the remark-validate-links plugin.",
       "requires": [
         {

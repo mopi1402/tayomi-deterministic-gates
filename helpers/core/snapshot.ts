@@ -151,6 +151,11 @@ export function writtenSince(root: string, commit: string, file: string): Writte
   return [...hunks].map(([, at, lines = "1"]) => ({ at: Number(at), lines: Number(lines) }));
 }
 
+/** The files a commit has that the working tree no longer does. A file moved is one removed: git pairs none here. */
+export function removedSince(root: string, commit: string): string[] {
+  return paths(git(root, ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", commit]));
+}
+
 // Fewer names at once than a command line holds.
 const NAMES_AT_ONCE = 500;
 

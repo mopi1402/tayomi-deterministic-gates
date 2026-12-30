@@ -40,7 +40,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h1>Gate catalog</h1>
 <p>The gates worth copying into a repo. Nothing here runs by itself: the engine reads only the repo's <code>.gates.json</code>. Copy the definition of a gate there, install what it requires, and adapt its <code>files</code> to the layout of the repo.</p>
 <p>Generated from <code>catalog/*.json</code> by <code>pnpm catalog</code>: edit those files, never this page.</p>
-<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#rust">Rust (5)</a><a href="#typescript">TypeScript (14)</a></nav>
+<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (3)</a><a href="#rust">Rust (5)</a><a href="#typescript">TypeScript (14)</a></nav>
 </header>
 <section id="angular">
 <h2>Angular</h2>
@@ -389,6 +389,27 @@ summary { cursor: pointer; color: var(--muted); }
   ],
   &quot;brokenExitCodes&quot;: [
     1
+  ]
+}</code></pre></details>
+</article>
+<article id="repo/no-new-long-files">
+<h3><code>repo/no-new-long-files</code></h3>
+<p>Fails on the files the turn left too long: one it created above the limit, and one it made longer while above it. A long file is a sign that it holds several jobs, and an agent adds to the file it is in sooner than it opens another. An old long file is refused only once the turn adds lines to it, and one the turn moved or split is compared with the file it came from. Every line counts, the empty ones and the comments too. The limit is 300 lines: give --max and a number for another, and one gate per kind of file, each with its files and its limit, where the tests may be longer than the code. The whole check names every file above the limit.</p>
+<dl>
+<dt>Runs</dt><dd><code>{engine}/helpers/long-files.ts {turn} --max 300 {files}</code></dd>
+<dt>When the turn changes</dt><dd><code>\.(ts|tsx|js|jsx|mjs|cjs|rs|go|py)$</code></dd>
+<dt>Requires</dt><dd><ul></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;no-new-long-files&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;\\.(ts|tsx|js|jsx|mjs|cjs|rs|go|py)$&quot;,
+  &quot;run&quot;: [
+    &quot;{engine}/helpers/long-files.ts&quot;,
+    &quot;{turn}&quot;,
+    &quot;--max&quot;,
+    &quot;300&quot;,
+    &quot;{files}&quot;
   ]
 }</code></pre></details>
 </article>

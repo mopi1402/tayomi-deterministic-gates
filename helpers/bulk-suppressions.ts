@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isRecord, messageOf, parseJson } from "./core/json.ts";
-import { headed } from "./core/run.ts";
+import { isRecord, parseJson } from "./core/json.ts";
+import { report } from "./core/run.ts";
 import { filesAs } from "./core/snapshot.ts";
 
 // ESLint keeps the violations a repo chose to live with in a suppressions file, a count per file and rule, and
@@ -78,19 +78,9 @@ export function bulkSuppressions(root: string, turn: string, files: string[]): s
   });
 }
 
-function main(root: string, turn: string, files: string[]): void {
-  const found = bulkSuppressions(root, turn, files);
-  if (!found.length) return;
-  console.log(headed("New bulk suppressions: fix the violations, never the file that hides them.", found));
-  process.exitCode = 1;
-}
-
 if (import.meta.main) {
-  try {
-    main(process.cwd(), process.argv[2] ?? "HEAD", process.argv.slice(3));
-  } catch (error) {
-    // What is wrong with the file, without the stack of this script around it.
-    console.log(messageOf(error));
-    process.exitCode = 1;
-  }
+  const [turn = "HEAD", ...files] = process.argv.slice(2);
+  report("New bulk suppressions: fix the violations, never the file that hides them.", () =>
+    bulkSuppressions(process.cwd(), turn, files),
+  );
 }

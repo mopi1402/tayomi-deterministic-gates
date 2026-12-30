@@ -1,6 +1,6 @@
 import { accessSync, constants } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
-import { isRecord, readJsonFile } from "./json.ts";
+import { isRecord, messageOf, readJsonFile } from "./json.ts";
 
 // What the scripts of the catalog share to find and start a tool of the repo, as the engine starts the command of a gate.
 
@@ -27,6 +27,23 @@ export const NO_TURN = "GATES_NO_TURN";
 /** The report of an engine helper: its own line for the agent, unless the repo says another instead, then its list. */
 export function headed(own: string, lines: string[], env = process.env): string {
   return [...(env[PROMPT_REPLACED] ? [] : [own]), ...lines].join("\n");
+}
+
+/**
+ * Ends an engine helper on what it found: nothing when the list is empty, else its report and a failure. What it
+ * throws, such as a file or an argument it cannot read, is told in one line, without the stack of the script around.
+ */
+export function report(own: string, find: () => string[]): void {
+  let said: string;
+  try {
+    const found = find();
+    if (!found.length) return;
+    said = headed(own, found);
+  } catch (error) {
+    said = messageOf(error);
+  }
+  console.log(said);
+  process.exitCode = 1;
 }
 
 /** How a gate's command starts: the program to execute, the arguments before the gate's own, and why it may be missing. */

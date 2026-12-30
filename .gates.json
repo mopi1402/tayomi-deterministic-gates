@@ -63,6 +63,18 @@
       "run": ["{engine}/src/helpers/new-clones.ts", "{turn}"]
     },
     {
+      "name": "no-new-long-files",
+      "severity": "error",
+      "files": "^(src|helpers|scripts|hooks)/(?!.*\\.test\\.ts$).*\\.(ts|rs)$",
+      "run": ["helpers/long-files.ts", "{turn}", "--max", "300", "{files}"]
+    },
+    {
+      "name": "no-new-long-tests",
+      "severity": "error",
+      "files": "(^(tests|integration)/.*\\.(ts|rs)|\\.test\\.ts)$",
+      "run": ["helpers/long-files.ts", "{turn}", "--max", "500", "{files}"]
+    },
+    {
       "name": "no-new-dead-code",
       "severity": "error",
       "files": "(\\.ts|^package\\.json|^knip\\.json)$",
