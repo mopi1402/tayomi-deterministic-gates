@@ -1,4 +1,5 @@
 // The engine of deterministic-gates, as one program with no runtime under it.
+use deterministic_gates::snapshot::Cli;
 use deterministic_gates::{check, config, engine, helpers, hook, js, report, watch};
 
 use std::io::Read;
@@ -56,7 +57,7 @@ fn main() {
         }
         0
     } else if command == "hook" && hook::HOOK_EVENTS.contains(&event) {
-        match hook::handle_hook(event, &read_stdin()) {
+        match hook::handle_hook(&Cli, event, &read_stdin()) {
             Ok(output) => {
                 if let Some(output) = output {
                     println!("{output}");
@@ -70,12 +71,12 @@ fn main() {
         }
     } else if let Some((json, since)) = (command == "check").then(|| check_options(words)).flatten() {
         // JSON is for a tool, such as a CI or a script, where the text is for the one who reads the terminal.
-        match config::configured_root(&js::cwd()) {
+        match config::configured_root(&Cli, &js::cwd()) {
             None => {
                 eprintln!("Not in a git repository, or no .gates.json in it.");
                 2
             }
-            Some(root) => match check::check_all(&root, since.as_deref()) {
+            Some(root) => match check::check_all(&Cli, &root, since.as_deref()) {
                 Ok(all) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report::results(&all)).unwrap_or_default());

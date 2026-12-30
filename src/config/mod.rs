@@ -10,7 +10,7 @@ pub use prompt::{Prompt, Prompts};
 pub use watch::Watch;
 
 use crate::js::{Res, exists, join};
-use crate::snapshot::repo_root;
+use crate::snapshot::Git;
 use file::{
     Entry, file_of, max_report_chars_of, max_send_backs_of, max_timeout_of, max_total_report_chars_of,
     show_all_passes_of,
@@ -135,7 +135,7 @@ pub fn changed_gates_files(before: &GatesFiles, after: &GatesFiles) -> Vec<Strin
 }
 
 /** The repo to check from a working directory, or nothing outside git or in a repo with no gates file. */
-pub fn configured_root(cwd: &str) -> Option<String> {
-    let root = repo_root(cwd)?;
+pub fn configured_root(git: &dyn Git, cwd: &str) -> Option<String> {
+    let root = git.repo_root(cwd)?;
     [GATES_FILE, LOCAL_GATES_FILE].iter().any(|file| exists(&join(&[&root, file]))).then_some(root)
 }

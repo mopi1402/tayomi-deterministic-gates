@@ -3,9 +3,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::js::now_ms;
-use deterministic_gates::snapshot::{
-    files_as, has_commit, last_commit, list_files, snapshot, working_tree, working_tree_of,
-};
+use deterministic_gates::snapshot::{Cli, Git, working_tree_of};
 
 /// What beforeEach and afterEach give each test: a repo of its own, removed at the end.
 struct Repo {
@@ -32,18 +30,18 @@ impl Drop for Repo {
 
 /// The commit of a snapshot.
 fn commit(repo: &str) -> String {
-    snapshot(repo).expect("a snapshot").0
+    Cli.snapshot(repo).expect("a snapshot").0
 }
 
 /// The tree of a snapshot.
 fn tree(repo: &str) -> String {
-    snapshot(repo).expect("a snapshot").1
+    Cli.snapshot(repo).expect("a snapshot").1
 }
 
 /// What changed since a start, up to the working tree.
 fn changed_since(repo: &str, start: &str) -> Vec<String> {
-    let end = working_tree(repo).expect("a working tree");
-    deterministic_gates::snapshot::changed_since(repo, start, &end).expect("the changed files")
+    let end = Cli.working_tree(repo).expect("a working tree");
+    Cli.changed_since(repo, start, &end).expect("the changed files")
 }
 
 // describe("a turn")
@@ -114,8 +112,8 @@ fn holds_the_same_tree_when_the_files_are_the_same_and_another_one_when_they_cha
 fn tells_a_start_git_still_has_from_one_it_pruned() {
     let _serial = serial();
     let Repo { repo } = &start();
-    assert!(has_commit(repo, &commit(repo)));
-    assert!(!has_commit(repo, "0123456789abcdef0123456789abcdef01234567"));
+    assert!(Cli.has_commit(repo, &commit(repo)));
+    assert!(!Cli.has_commit(repo, "0123456789abcdef0123456789abcdef01234567"));
 }
 
 // "runs from the last commit when its start was not recorded"
@@ -123,7 +121,7 @@ fn tells_a_start_git_still_has_from_one_it_pruned() {
 fn runs_from_the_last_commit_when_its_start_was_not_recorded() {
     let _serial = serial();
     let Repo { repo } = &start();
-    assert_eq!(changed_since(repo, &last_commit(repo).expect("a commit")), ["before.ts", "edited.ts"]);
+    assert_eq!(changed_since(repo, &Cli.last_commit(repo).expect("a commit")), ["before.ts", "edited.ts"]);
 }
 
 // "runs from nothing in a repo with no commit yet"
@@ -133,7 +131,7 @@ fn runs_from_nothing_in_a_repo_with_no_commit_yet() {
     let _made = start();
     let empty = Repo { repo: temp_repo() };
     write_file(&empty.repo, "first.ts", "1");
-    assert_eq!(changed_since(&empty.repo, &last_commit(&empty.repo).expect("a commit")), ["first.ts"]);
+    assert_eq!(changed_since(&empty.repo, &Cli.last_commit(&empty.repo).expect("a commit")), ["first.ts"]);
 }
 
 // "records the files listed, so a file gone since the listing is left out without an error"
@@ -141,11 +139,12 @@ fn runs_from_nothing_in_a_repo_with_no_commit_yet() {
 fn records_the_files_listed_so_a_file_gone_since_the_listing_is_left_out_without_an_error() {
     let _serial = serial();
     let Repo { repo } = &start();
-    let mut listed: Vec<String> = list_files(repo).unwrap().into_iter().filter(|file| file != "before.ts").collect();
+    let mut listed: Vec<String> =
+        Cli.list_files(repo).unwrap().into_iter().filter(|file| file != "before.ts").collect();
     listed.push("gone.ts".into());
     let tree = working_tree_of(repo, &listed).unwrap();
     remove(&join(repo, "before.ts"));
-    assert_eq!(tree, working_tree(repo).unwrap());
+    assert_eq!(tree, Cli.working_tree(repo).unwrap());
 }
 
 // "leaves the index, the branch and the status untouched"
@@ -156,7 +155,7 @@ fn leaves_the_index_the_branch_and_the_status_untouched() {
     git(repo, &["add", "before.ts"]);
     let status = git(repo, &["status", "--porcelain"]);
     let head = git(repo, &["rev-parse", "HEAD"]);
-    snapshot(repo).expect("a snapshot");
+    Cli.snapshot(repo).expect("a snapshot");
     assert_eq!(git(repo, &["status", "--porcelain"]), status);
     assert_eq!(git(repo, &["rev-parse", "HEAD"]), head);
 }
@@ -177,8 +176,8 @@ fn reads_files_as_a_commit_holds_them_however_long_or_named_and_nothing_for_one_
     commit_all(repo, "one");
     write_file(repo, "dir/in.ts", "changed since");
     let names = ["long.json", "missing.json", "é à.ts", "\nbreak.ts", "empty.ts", "dir/in.ts", "dir"].map(String::from);
-    let read = files_as(repo, "HEAD", &names);
-    let none = files_as(repo, "HEAD", &[]);
+    let read = Cli.files_as(repo, "HEAD", &names);
+    let none = Cli.files_as(repo, "HEAD", &[]);
     remove(repo);
     let text = |text: &str| Some(text.to_string());
     assert_eq!(
@@ -199,7 +198,7 @@ fn reads_a_thousand_files_in_less_than_five_seconds() {
     }
     commit_all(repo, "one");
     let started = std::time::Instant::now();
-    let read = files_as(repo, "HEAD", &names);
+    let read = Cli.files_as(repo, "HEAD", &names);
     let ms = started.elapsed().as_millis();
     remove(repo);
     assert_eq!(read.unwrap()[999].as_deref(), Some("package src // src/file-999.go\n"));
@@ -217,5 +216,5 @@ fn is_listed_and_counted_as_changed_at_the_root_of_the_repo_too() {
     write_file(repo, " lead.ts", "1");
     write_file(repo, "\nbreak.ts", "1");
     assert_eq!(changed_since(repo, &start), ["\nbreak.ts", " lead.ts"]);
-    assert!(list_files(repo).expect("the files").contains(&" lead.ts".to_string()));
+    assert!(Cli.list_files(repo).expect("the files").contains(&" lead.ts".to_string()));
 }

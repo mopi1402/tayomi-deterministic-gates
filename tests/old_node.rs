@@ -4,6 +4,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn};
+use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 
@@ -55,15 +56,15 @@ impl Drop for PathFront {
 }
 
 fn start(turn: &Turn) -> Vec<String> {
-    start_turn(&turn.session, &turn.repo).expect("the turn starts")
+    start_turn(&Cli, &turn.session, &turn.repo).expect("the turn starts")
 }
 
 fn check(turn: &Turn) -> CheckedTurn {
-    check_turn(&turn.session, &turn.repo).expect("the turn is checked")
+    check_turn(&Cli, &turn.session, &turn.repo).expect("the turn is checked")
 }
 
 fn all(turn: &Turn) -> CheckedTurn {
-    check_all(&turn.repo, None).expect("the repo is checked")
+    check_all(&Cli, &turn.repo, None).expect("the repo is checked")
 }
 
 /// Each gate that ran: whether it is green, whether it broke, and what it said.

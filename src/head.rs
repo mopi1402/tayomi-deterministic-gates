@@ -1,5 +1,5 @@
 use crate::js::{now_ms, unique};
-use crate::snapshot::{Commit, branch_tips, commits_past, has_commit, is_in};
+use crate::snapshot::{Commit, Git};
 use std::collections::{HashMap, HashSet};
 
 // What tells the code a turn wrote from the code that came with a branch it checked out, pulled, merged or rebased on.
@@ -32,16 +32,16 @@ pub struct Moved {
     pub arrived: bool,
 }
 
-pub fn head_of(root: &str) -> Head {
-    Head { head: branch_tips(root).0, at: Some(now_ms()) }
+pub fn head_of(git: &dyn Git, root: &str) -> Head {
+    Head { head: git.branch_tips(root).0, at: Some(now_ms()) }
 }
 
 /**
  * What a session knows of a repo as a turn starts there, from what it knew: the commit HEAD is on was there, since
  * a turn that made it has been judged on it. Before its first turn, the tips of the branches were.
  */
-pub fn there_of(root: &str, before: Option<&There>) -> There {
-    let (head, tips) = branch_tips(root);
+pub fn there_of(git: &dyn Git, root: &str, before: Option<&There>) -> There {
+    let (head, tips) = git.branch_tips(root);
     match before {
         None => There { known: tips, made: Vec::new() },
         Some(before) => There { known: unique(before.known.iter().cloned().chain(head)), made: before.made.clone() },
@@ -59,9 +59,9 @@ fn made_of(past: Vec<Commit>, there: &There, at: i64) -> Vec<Commit> {
  * What the session knows once a turn that started then stops: with the commits the turn made, on whatever branch, so
  * that they stay its own in the turns after. Less the known commits git no longer has, as after a deleted branch.
  */
-pub fn observed(root: &str, there: &There, at: i64) -> There {
+pub fn observed(git: &dyn Git, root: &str, there: &There, at: i64) -> There {
     let seen = |known: Vec<String>| -> Result<There, Vec<String>> {
-        match commits_past(root, &branch_tips(root).1, &known) {
+        match git.commits_past(root, &git.branch_tips(root).1, &known) {
             Ok(past) => {
                 let mine = made_of(past, there, at).into_iter().map(|commit| commit.hash);
                 Ok(There { made: unique(there.made.iter().cloned().chain(mine)), known })
@@ -72,7 +72,7 @@ pub fn observed(root: &str, there: &There, at: i64) -> There {
     match seen(there.known.clone()) {
         Ok(there) => there,
         Err(known) => {
-            let kept: Vec<String> = known.into_iter().filter(|commit| has_commit(root, commit)).collect();
+            let kept: Vec<String> = known.into_iter().filter(|commit| git.has_commit(root, commit)).collect();
             seen(kept).unwrap_or_else(|kept| There { known: kept, made: there.made.clone() })
         }
     }
@@ -104,14 +104,14 @@ fn under(tip: &str, made: &HashMap<String, Vec<String>>) -> Vec<String> {
  * pull, a merge, a rebase or a reset. Nothing when it did not, as after a commit of the turn, or a branch it left and
  * came back to; nor when nothing tells any more, where all the turn changed is checked.
  */
-pub fn moved_since(root: &str, turn: &Head, there: &There) -> Option<Moved> {
-    let now = branch_tips(root).0?;
+pub fn moved_since(git: &dyn Git, root: &str, turn: &Head, there: &There) -> Option<Moved> {
+    let now = git.branch_tips(root).0?;
     let head = turn.head.clone()?;
     let at = turn.at?;
     if now == head {
         return None;
     }
-    let past = commits_past(root, &[now.clone(), head.clone()], &there.known).ok()?;
+    let past = git.commits_past(root, &[now.clone(), head.clone()], &there.known).ok()?;
     let made: HashMap<String, Vec<String>> =
         made_of(past, there, at).into_iter().map(|commit| (commit.hash, commit.parents)).collect();
     let before = under(&head, &made);
@@ -119,7 +119,7 @@ pub fn moved_since(root: &str, turn: &Head, there: &There) -> Option<Moved> {
     if after.len() == before.len() && after.iter().all(|commit| before.contains(commit)) {
         return None;
     }
-    let brought = after.iter().find(|commit| !before.iter().any(|had| is_in(root, commit, had))).cloned();
+    let brought = after.iter().find(|commit| !before.iter().any(|had| git.is_in(root, commit, had))).cloned();
     let to = brought.clone().or_else(|| after.iter().find(|commit| !before.contains(commit)).cloned());
     Some(Moved { arrived: brought.is_some(), under: after, to })
 }

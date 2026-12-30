@@ -6,29 +6,29 @@ use deterministic_gates::check::{CheckedTurn, check_all, check_turn, start_turn}
 use deterministic_gates::config::{GatesFiles, gates_of, read_gates_files};
 use deterministic_gates::outcome::Outcome;
 use deterministic_gates::report_cache::cached_reports;
-use deterministic_gates::snapshot::snapshot;
 use deterministic_gates::turn_state::{SendBacks, TurnState, read_turn, write_turn};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-fn cached_now(repo: &str) -> Option<String> {
+fn cached_now(turn: &Turn) -> Option<String> {
+    let repo = &turn.repo;
     let gates = gates_of(&read_gates_files(repo).expect("the gates files")).expect("the gates").gates;
     let gate = gates.first()?;
-    let (_, tree) = snapshot(repo).expect("a snapshot");
+    let (_, tree) = turn.git().snapshot(repo).expect("a snapshot");
     cached_reports(repo, &tree)(gate)
 }
 
 fn start(turn: &Turn) -> Vec<String> {
-    start_turn(&turn.session, &turn.repo).expect("the turn starts")
+    start_turn(turn.git(), &turn.session, &turn.repo).expect("the turn starts")
 }
 
 fn check(turn: &Turn) -> CheckedTurn {
-    check_turn(&turn.session, &turn.repo).expect("the turn is checked")
+    check_turn(turn.git(), &turn.session, &turn.repo).expect("the turn is checked")
 }
 
 fn all(turn: &Turn, since: Option<&str>) -> CheckedTurn {
-    check_all(&turn.repo, since).expect("the repo is checked")
+    check_all(turn.git(), &turn.repo, since).expect("the repo is checked")
 }
 
 fn state(turn: &Turn) -> Option<TurnState> {
@@ -72,7 +72,7 @@ fn dead() -> Value {
 
 /// A turn in a repo whose only gate is the compared one, with the given source as its tool.
 fn compared(tool: &str) -> Turn {
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "tool.mjs", tool);
     t.gates(&[dead()]);
     t
@@ -90,7 +90,7 @@ const NOT_INSTALLED: &str = "it is neither a package of node_modules nor a progr
 #[test]
 fn is_checked_with_the_next_turn_the_next_one_starts_where_it_did() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     start(&t);
     let interrupted = state(&t).map(|turn| turn.start);
     write_file(&t.repo, "written-before-the-interruption.ts", "1");
@@ -102,7 +102,7 @@ fn is_checked_with_the_next_turn_the_next_one_starts_where_it_did() {
 #[test]
 fn never_holds_back_a_turn_once_a_check_covered_it() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     start(&t);
     let checked = state(&t).map(|turn| turn.start);
     write_file(&t.repo, "checked.ts", "1");
@@ -118,7 +118,7 @@ fn never_holds_back_a_turn_once_a_check_covered_it() {
 #[test]
 fn still_checks_from_the_last_commit_and_says_so() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     let checked = check(&t);
     assert!(matches(note(&checked), r"no turn start recorded", ""), "note: {}", note(&checked));
     assert_eq!(state(&t).map(|turn| turn.checked), Some(true));
@@ -148,7 +148,7 @@ fn failing() -> Value {
 #[test]
 fn are_the_ones_it_started_with_even_when_the_turn_weakens_gates_json_and_the_check_says_so() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "fail.mjs", "process.exit(1)");
     t.gates(&[failing()]);
     start(&t);
@@ -167,7 +167,7 @@ fn are_the_ones_it_started_with_even_when_the_turn_weakens_gates_json_and_the_ch
 #[test]
 fn are_the_ones_it_started_with_even_when_the_turn_turns_one_off_in_an_ignored_gates_local_json() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "fail.mjs", "process.exit(1)");
     write_file(&t.repo, ".gitignore", ".gates.local.json\n");
     t.gates(&[failing()]);
@@ -185,7 +185,7 @@ fn are_the_ones_it_started_with_even_when_the_turn_turns_one_off_in_an_ignored_g
 #[test]
 fn checks_from_the_last_commit_and_says_so_so_the_next_turns_are_not_held_on_it() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     let lost = TurnState {
         start: "0123456789abcdef0123456789abcdef01234567".into(),
         baselines: Vec::new(),
@@ -205,11 +205,11 @@ fn checks_from_the_last_commit_and_says_so_so_the_next_turns_are_not_held_on_it(
 #[test]
 fn runs_each_gate_on_every_file_of_the_repo_committed_or_not_whatever_the_turn_changed() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "tool.mjs", "console.log(process.argv.slice(2).join(' ')); process.exit(1)");
     t.gates(&[json!({ "name": "list", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs", "{files}"] })]);
     write_file(&t.repo, "committed.ts", "1");
-    commit_all(&t.repo, "old");
+    t.commit_all("old");
     start(&t);
     write_file(&t.repo, "new.ts", "1");
     let checked = all(&t, None);
@@ -243,11 +243,11 @@ fn says_gate() -> Value {
 }
 
 fn since_turn() -> Turn {
-    let t = turn();
+    let t = turn_in_memory();
     std::fs::create_dir(join(&t.repo, "tools")).expect("the tools folder");
     write_file(&t.repo, "tools/says.mjs", SAYS);
     t.write(&["old.ts", "gone.ts", "api/project.json", "api/a.ts", "jobs/project.json", "jobs/c.ts"]);
-    commit_all(&t.repo, "base");
+    t.commit_all("base");
     t
 }
 
@@ -257,12 +257,12 @@ fn gives_a_gate_that_commit_as_the_turn_and_the_files_that_differ_from_it_commit
     let _serial = serial();
     let t = since_turn();
     t.gates(&[says_gate()]);
-    let base = git(&t.repo, &["rev-parse", "HEAD"]);
+    let base = t.git().branch_tips(&t.repo).0.expect("a commit HEAD is on");
     t.write(&["committed.ts"]);
     remove(&join(&t.repo, "gone.ts"));
-    commit_all(&t.repo, "more");
+    t.commit_all("more");
     t.write(&["written.ts"]);
-    let checked = all(&t, Some("HEAD~1"));
+    let checked = all(&t, Some(&base));
     assert_eq!(checked.changed, strings(&[".gates.json", "committed.ts", "gone.ts", "written.ts"]));
     assert_eq!(first_output(&checked), Some(format!("{base} committed.ts written.ts").as_str()));
 }
@@ -273,7 +273,7 @@ fn runs_a_gate_in_each_project_that_changed_since_and_in_no_other() {
     let _serial = serial();
     let t = since_turn();
     t.gates(&[with(&says_gate(), json!({ "each": "project.json", "run": ["tools/says.mjs", "{files}"] }))]);
-    commit_all(&t.repo, "gates");
+    t.commit_all("gates");
     t.write(&["api/a.ts"]);
     assert_eq!(first_output(&all(&t, Some("HEAD"))), Some("a.ts"));
 }
@@ -284,7 +284,7 @@ fn skips_a_gate_that_looks_at_no_file_changed_since() {
     let _serial = serial();
     let t = since_turn();
     t.gates(&[says_gate()]);
-    commit_all(&t.repo, "gates");
+    t.commit_all("gates");
     let checked = all(&t, Some("HEAD"));
     assert!(checked.outcomes.is_empty(), "outcomes: {:?}", checked.outcomes);
     assert_eq!(checked.skipped, strings(&["says"]));
@@ -300,7 +300,7 @@ fn does_not_judge_a_compared_gate_which_has_no_report_as_of_that_commit_and_name
         says_gate(),
         json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tools/old.mjs"], "compare": "turn-start" }),
     ]);
-    commit_all(&t.repo, "gates");
+    t.commit_all("gates");
     t.write(&["written.ts"]);
     let checked = all(&t, Some("HEAD"));
     assert_eq!(names(&checked), vec!["says"]);
@@ -323,7 +323,7 @@ fn skips_a_compared_gate_that_looks_at_no_file_changed_since_as_any_gate() {
     let _serial = serial();
     let t = since_turn();
     t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tools/says.mjs"], "compare": "turn-start" })]);
-    commit_all(&t.repo, "gates");
+    t.commit_all("gates");
     let checked = all(&t, Some("HEAD"));
     assert_eq!(checked.skipped, strings(&["dead"]));
     // No gate left unjudged is undefined in TypeScript, an empty list here.
@@ -336,9 +336,9 @@ fn skips_a_compared_gate_that_looks_at_no_file_changed_since_as_any_gate() {
 fn refuses_a_commit_git_does_not_know() {
     let _serial = serial();
     let t = since_turn();
-    let refused = check_all(&t.repo, Some("no-such-branch")).err().expect("no-such-branch is refused");
+    let refused = check_all(t.git(), &t.repo, Some("no-such-branch")).err().expect("no-such-branch is refused");
     assert!(matches(&refused, r"no-such-branch is not a commit of this repo", ""), "error: {refused}");
-    let refused = check_all(&t.repo, Some("--all")).err().expect("--all is refused");
+    let refused = check_all(t.git(), &t.repo, Some("--all")).err().expect("--all is refused");
     assert!(matches(&refused, r"--all is not a commit of this repo", ""), "error: {refused}");
 }
 
@@ -351,7 +351,7 @@ fn report_left(changed: &str, kept: bool) {
         write_file(&t.repo, changed, "{}");
     }
     check(&t);
-    assert_eq!(cached_now(&t.repo), if kept { Some("fine".to_string()) } else { None });
+    assert_eq!(cached_now(&t), if kept { Some("fine".to_string()) } else { None });
 }
 
 // "a turn that changed nothing keeps the start report"
@@ -394,9 +394,9 @@ fn has_already_started_its_turn_the_send_backs_of_the_turn_before_are_gone() {
     // The TypeScript test reads the turn while the start still waits for its reports. Here the start runs on a thread
     // of its own, and the turn is read as soon as it is written, which has to be before the start is over.
     let over = Arc::new(AtomicBool::new(false));
-    let (session, repo, done) = (t.session.clone(), t.repo.clone(), over.clone());
+    let (git, session, repo, done) = (t.git(), t.session.clone(), t.repo.clone(), over.clone());
     let starting = std::thread::spawn(move || {
-        let started = start_turn(&session, &repo);
+        let started = start_turn(git, &session, &repo);
         done.store(true, Ordering::SeqCst);
         started
     });
@@ -420,7 +420,7 @@ fn has_already_started_its_turn_the_send_backs_of_the_turn_before_are_gone() {
 #[test]
 fn is_no_report_the_turn_says_it_has_none_to_compare_with_where_its_lines_would_all_be_new() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "tool.mjs", r#"setTimeout(() => console.log("old"), 3000)"#);
     t.gates(&[with(&dead(), json!({ "timeoutSeconds": 1 }))]);
     start(&t);
@@ -436,7 +436,7 @@ fn serves_that_turn_but_is_never_kept_for_the_next_one() {
     let t = compared(r#"console.log("boom"); process.exit(2)"#);
     start(&t);
     assert_eq!(state(&t).map(|turn| turn.baselines), Some(vec![("dead".to_string(), "boom".to_string())]));
-    assert_eq!(cached_now(&t.repo), None);
+    assert_eq!(cached_now(&t), None);
 }
 
 // describe: a report that broke as the turn started, after a turn that changed nothing
@@ -448,7 +448,7 @@ fn is_still_not_kept_the_next_turn_runs_the_command_again() {
     let t = compared(r#"console.log("boom"); process.exit(2)"#);
     start(&t);
     check(&t);
-    assert_eq!(cached_now(&t.repo), None);
+    assert_eq!(cached_now(&t), None);
 }
 
 // describe: a compared gate whose command breaks
@@ -505,7 +505,7 @@ fn named() -> Value {
 #[test]
 fn runs_the_gates_that_look_at_it_and_is_never_named_in_files() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "tool.mjs", PRINT);
     write_file(&t.repo, "a.ts", "1");
     write_file(&t.repo, "b.ts", "1");
@@ -525,7 +525,7 @@ fn runs_the_gates_that_look_at_it_and_is_never_named_in_files() {
 #[test]
 fn skips_a_gate_that_would_have_nothing_but_deleted_files_to_look_at() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, "tool.mjs", PRINT);
     write_file(&t.repo, "a.ts", "1");
     t.gates(&[whole(), named()]);
@@ -555,7 +555,7 @@ fn each_gate() -> Value {
 }
 
 fn each_turn() -> Turn {
-    let t = turn();
+    let t = turn_in_memory();
     std::fs::create_dir(join(&t.repo, "tools")).expect("the tools folder");
     write_file(&t.repo, "tools/tool.mjs", EACH_TOOL);
     t.write(&["api/project.json", "api/a.ts", "api/src/b.ts", "jobs/project.json", "jobs/c.ts", "web/project.json"]);
@@ -706,7 +706,7 @@ fn present() -> Value {
 #[test]
 fn is_named_as_the_turn_starts_with_why() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     t.gates(&[missing(), present()]);
     assert_eq!(start(&t), vec![format!("lint: no-such-tool is not installed: {NOT_INSTALLED}")]);
 }
@@ -715,7 +715,7 @@ fn is_named_as_the_turn_starts_with_why() {
 #[test]
 fn never_runs_nor_fails_the_turn_and_the_check_names_it_when_the_turn_concerned_it() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     t.gates(&[missing(), present()]);
     start(&t);
     write_file(&t.repo, "a.ts", "1");
@@ -731,7 +731,7 @@ fn never_runs_nor_fails_the_turn_and_the_check_names_it_when_the_turn_concerned_
 #[test]
 fn is_not_named_when_the_turn_did_not_concern_it() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     t.gates(&[missing(), present()]);
     start(&t);
     write_file(&t.repo, "a.md", "1");
@@ -755,7 +755,7 @@ fn install(repo: &str, dir: &str) {
 }
 
 fn modules_turn() -> Turn {
-    let t = turn();
+    let t = turn_in_memory();
     write_file(&t.repo, ".gitignore", "node_modules\n");
     t.write(&["api/project.json", "api/a.ts", "jobs/project.json", "jobs/c.ts"]);
     t.gates(&[modules_gate()]);
@@ -883,7 +883,7 @@ fn runs_in_the_project_that_has_it_and_is_broken_in_the_one_that_does_not_named_
 #[test]
 fn is_left_out_and_named_while_the_other_gates_of_the_file_still_run() {
     let _serial = serial();
-    let t = turn();
+    let t = turn_in_memory();
     t.gates(&[
         json!({ "name": "broken", "severity": "error", "files": "\\.ts$", "run": ["true"], "extra": 1 }),
         json!({ "name": "fine", "severity": "error", "files": "\\.ts$", "run": ["true"] }),
@@ -920,7 +920,7 @@ fn dirs_said(checked: &CheckedTurn) -> Option<String> {
 }
 
 fn dirs_turn() -> Turn {
-    let t = turn();
+    let t = turn_in_memory();
     std::fs::create_dir(join(&t.repo, "tools")).expect("the tools folder");
     write_file(&t.repo, "tools/tool.mjs", DIRS_TOOL);
     t.write(&["api/project.json", "api/a.ts", "api/src/b.ts", "api/src/c.ts", "api/src/deep/d.ts", "api/notes.md"]);

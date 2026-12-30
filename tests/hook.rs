@@ -159,11 +159,11 @@ fn shows_a_waived_gate_in_its_own_colour_with_the_reason_under_it_and_hands_back
 fn does_nothing_outside_git_or_in_a_repo_with_no_gates_file_at_the_prompt_as_at_the_stop() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let folder = agent.folder();
     assert_eq!(agent.prompt(&folder), None);
     assert_eq!(agent.stop(&folder), None);
-    git(&folder, &["init", "--quiet"]);
+    agent.init(&folder);
     assert_eq!(agent.prompt(&folder), None);
     assert_eq!(agent.stop(&folder), None);
     write_file(&folder, ".gates.json", &json!({ "gates": [] }).to_string());
@@ -184,7 +184,7 @@ fn sent_back(agent: &Agent, gates: Value, script: &str) -> String {
 fn sends_the_agent_back_with_the_prompts_of_the_repo_and_tells_a_gate_when_its_own_is_replaced() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let script = r#"console.log(`own line: ${process.env.GATES_PROMPT_REPLACED ?? "kept"}`); process.exit(1);"#;
     let gates = json!([
         { "severity": "error", "files": "\\.ts$", "run": ["said.mjs"], "name": "added", "prompt": "Never edit src/generated." },
@@ -208,7 +208,7 @@ fn sends_the_agent_back_with_the_prompts_of_the_repo_and_tells_a_gate_when_its_o
 fn never_tells_the_command_of_a_gate_that_there_is_no_turn_the_agent_stops_at_the_end_of_one() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let script = r#"console.log(`no turn: ${process.env.GATES_NO_TURN ?? "unset"}`); process.exit(1);"#;
     let gates = json!([{ "name": "said", "severity": "error", "files": "\\.ts$", "run": ["said.mjs"] }]);
     assert_match!(sent_back(&agent, json!({ "gates": gates }), script), r"## said\nno turn: unset");
@@ -219,7 +219,7 @@ fn never_tells_the_command_of_a_gate_that_there_is_no_turn_the_agent_stops_at_th
 fn sends_of_the_reports_what_the_repo_keeps_no_omitted_line_and_no_more_characters_than_its_total() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let script = r#"console.log(["noise", ...Array.from({ length: 300 }, (_, at) => `problem ${at}`)].join("\n")); process.exit(1);"#;
     let gate =
         json!({ "name": "list", "severity": "error", "files": "\\.ts$", "run": ["said.mjs"], "omitLines": "^noise$" });
@@ -239,7 +239,7 @@ fn sends_of_the_reports_what_the_repo_keeps_no_omitted_line_and_no_more_characte
 fn sends_the_agent_back_for_a_gate_that_broke_before_its_turn_too_told_to_repair_it() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let gate = json!({ "name": "types", "severity": "error", "files": "\\.ts$", "run": ["said.mjs"], "compare": "turn-start" });
     let reason =
         sent_back(&agent, json!({ "gates": [gate] }), r#"console.log("Cannot find module x"); process.exit(1);"#);
@@ -251,7 +251,7 @@ fn sends_the_agent_back_for_a_gate_that_broke_before_its_turn_too_told_to_repair
 fn checks_the_repo_the_turn_started_in_whatever_folder_the_agent_stops_in_its_retry_included() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let started = agent.repo();
     let elsewhere = agent.repo();
     agent.prompt(&started);
@@ -265,7 +265,7 @@ fn checks_the_repo_the_turn_started_in_whatever_folder_the_agent_stops_in_its_re
 fn checks_the_folder_the_agent_stops_in_when_no_turn_is_in_progress() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let started = agent.repo();
     let elsewhere = agent.repo();
     agent.prompt(&started);
@@ -278,7 +278,7 @@ fn checks_the_folder_the_agent_stops_in_when_no_turn_is_in_progress() {
 fn checks_the_repo_the_agent_stops_in_after_a_prompt_from_a_folder_with_no_gates() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let interrupted = agent.repo();
     let plain = agent.folder();
     let stopped = agent.repo();
@@ -305,7 +305,7 @@ fn resumed_after_another_repo(agent: &Agent) -> String {
 fn checks_an_interrupted_turn_with_the_next_turn_of_its_repo_even_after_a_turn_in_another_repo() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let interrupted = resumed_after_another_repo(&agent);
     assert_eq!(said(&agent.stop(&interrupted), "decision"), "block");
 }
@@ -315,7 +315,7 @@ fn checks_an_interrupted_turn_with_the_next_turn_of_its_repo_even_after_a_turn_i
 fn checks_a_resumed_turn_in_its_repo_whatever_folder_the_agent_stops_in() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     resumed_after_another_repo(&agent);
     assert_eq!(said(&agent.stop(&agent.folder()), "decision"), "block");
 }
@@ -325,7 +325,7 @@ fn checks_a_resumed_turn_in_its_repo_whatever_folder_the_agent_stops_in() {
 fn never_follows_a_checked_turn_into_a_retry_of_another_one() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let checked = agent.repo();
     let plain = agent.folder();
     let stopped = agent.repo();
@@ -342,7 +342,7 @@ fn never_follows_a_checked_turn_into_a_retry_of_another_one() {
 fn checks_a_turn_with_the_gates_it_started_with_even_after_the_agent_deleted_the_gates_file() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo();
     agent.prompt(&repo);
     std::fs::remove_file(join(&repo, ".gates.json")).expect("the gates file goes");
@@ -355,7 +355,7 @@ fn checks_a_turn_with_the_gates_it_started_with_even_after_the_agent_deleted_the
 fn tells_the_owner_at_the_stop_too_when_the_gates_of_the_repo_the_prompt_came_from_cannot_run() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let interrupted = agent.repo();
     let unreadable = agent.repo_with(Some("{"));
     agent.prompt(&interrupted);
@@ -368,7 +368,7 @@ fn tells_the_owner_at_the_stop_too_when_the_gates_of_the_repo_the_prompt_came_fr
 fn tells_only_the_owner_why_the_gates_cannot_run_instead_of_crashing() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let unreadable = agent.repo_with(Some("{"));
     for output in [agent.prompt(&unreadable), agent.stop(&unreadable)] {
         assert_eq!(field(&output, "decision"), None);
@@ -392,7 +392,7 @@ fn missing_tool_gates() -> Value {
 fn asks_the_agent_once_to_install_the_tool_and_tells_the_owner_which_gate_is_off() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo_with(Some(&missing_tool_gates().to_string()));
     let asked = agent.prompt(&repo);
     assert_match!(context(&asked), r"- lint: no-such-tool is not installed");
@@ -406,7 +406,7 @@ fn asks_the_agent_once_to_install_the_tool_and_tells_the_owner_which_gate_is_off
 fn asks_in_the_words_of_the_repo_when_it_has_a_prompt_for_the_missing_tools() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let mut gates = missing_tool_gates();
     gates["prompts"] = json!({ "missingTools": { "replace": "Run make tools." } });
     let repo = agent.repo_with(Some(&gates.to_string()));
@@ -419,7 +419,7 @@ fn asks_in_the_words_of_the_repo_when_it_has_a_prompt_for_the_missing_tools() {
 fn asks_again_once_the_session_starts_again_or_resumes_never_after_a_compaction() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo_with(Some(&missing_tool_gates().to_string()));
     agent.prompt(&repo);
     agent.start(&repo, "compact");
@@ -433,7 +433,7 @@ fn asks_again_once_the_session_starts_again_or_resumes_never_after_a_compaction(
 fn asks_again_when_the_list_of_missing_tools_changes() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo_with(Some(&missing_tool_gates().to_string()));
     agent.prompt(&repo);
     let mut more = missing_tool_gates();
@@ -450,7 +450,7 @@ fn asks_again_when_the_list_of_missing_tools_changes() {
 fn sends_the_agent_back_for_the_gates_that_ran_never_for_the_one_that_could_not() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo_with(Some(&missing_tool_gates().to_string()));
     agent.prompt(&repo);
     write_file(&repo, "a.ts", "1");
@@ -502,7 +502,7 @@ fn waive(gate: &str, reason: &str) -> String {
 fn tells_the_agent_how_to_act_once_a_session_and_again_once_it_starts_again_a_compaction_included() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let told = r"a silenced rule";
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
@@ -526,7 +526,7 @@ fn tells_the_agent_how_to_act_once_a_session_and_again_once_it_starts_again_a_co
 fn tells_the_agent_how_to_act_in_each_repo_of_a_session_whose_own_words_may_differ() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let first = turn_of(&agent);
     write_file(&first, "a.bad", "x");
     assert_match!(said(&agent.stop(&first), "reason"), r"a silenced rule");
@@ -540,7 +540,7 @@ fn tells_the_agent_how_to_act_in_each_repo_of_a_session_whose_own_words_may_diff
 fn sends_the_agent_back_again_while_a_gate_it_did_not_waive_stays_red() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     assert_eq!(said(&agent.stop(&repo), "decision"), "block");
@@ -554,7 +554,7 @@ fn sends_the_agent_back_again_while_a_gate_it_did_not_waive_stays_red() {
 fn catches_a_fix_that_breaks_another_gate_still_from_the_turn_start() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     agent.stop(&repo);
@@ -571,7 +571,7 @@ fn catches_a_fix_that_breaks_another_gate_still_from_the_turn_start() {
 fn hands_back_once_the_agent_waives_the_red_gate_and_shows_the_owner_why() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     agent.stop(&repo);
@@ -586,7 +586,7 @@ fn hands_back_once_the_agent_waives_the_red_gate_and_shows_the_owner_why() {
 fn takes_a_waiver_given_before_any_send_back() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     assert_eq!(field(&agent.stop_as(&repo, false, &waive("a", "kept as you asked")), "decision"), None);
@@ -597,7 +597,7 @@ fn takes_a_waiver_given_before_any_send_back() {
 fn sends_the_agent_back_for_another_red_gate_reminding_it_of_its_waiver_which_holds_while_unchanged() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     write_file(&repo, "b.bad", "x");
@@ -618,7 +618,7 @@ fn sends_the_agent_back_for_another_red_gate_reminding_it_of_its_waiver_which_ho
 fn lets_a_waiver_fall_when_the_report_of_its_gate_changes_so_the_agent_judges_it_again() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "one");
     agent.stop(&repo);
@@ -633,7 +633,7 @@ fn lets_a_waiver_fall_when_the_report_of_its_gate_changes_so_the_agent_judges_it
 fn tells_the_agent_when_a_waive_line_names_no_gate_of_the_turn() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_of(&agent);
     write_file(&repo, "a.bad", "x");
     agent.stop(&repo);
@@ -647,7 +647,7 @@ fn tells_the_agent_when_a_waive_line_names_no_gate_of_the_turn() {
 fn stops_sending_the_agent_back_at_the_cap_of_the_repo_and_says_so() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_with(&agent, json!({ "maxSendBacks": 2 }));
     write_file(&repo, "a.bad", "x");
     assert_eq!(said(&agent.stop(&repo), "decision"), "block");
@@ -662,7 +662,7 @@ fn stops_sending_the_agent_back_at_the_cap_of_the_repo_and_says_so() {
 fn never_sends_the_agent_back_when_the_repo_turns_send_backs_off() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_with(&agent, json!({ "maxSendBacks": 0 }));
     write_file(&repo, "a.bad", "x");
     let stopped = agent.stop(&repo);
@@ -675,7 +675,7 @@ fn never_sends_the_agent_back_when_the_repo_turns_send_backs_off() {
 fn counts_the_send_backs_of_each_turn_from_zero() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let repo = turn_with(&agent, json!({ "maxSendBacks": 1 }));
     write_file(&repo, "a.bad", "x");
     assert_eq!(said(&agent.stop(&repo), "decision"), "block");
@@ -689,7 +689,7 @@ fn counts_the_send_backs_of_each_turn_from_zero() {
 fn tells_the_owner_at_the_prompt_that_resumes_an_interrupted_turn_when_its_gates_cannot_run_any_more() {
     let _serial = serial();
     without_no_turn();
-    let agent = session();
+    let agent = session_in_memory();
     let interrupted = agent.repo();
     agent.prompt(&interrupted);
     write_file(&interrupted, ".gates.json", "{");
@@ -700,7 +700,7 @@ fn tells_the_owner_at_the_prompt_that_resumes_an_interrupted_turn_when_its_gates
 fn says_the_version_of_the_plugin_could_not_be_read_and_blocks_nothing_in_a_plugin_whose_manifest_gives_none() {
     let _serial = serial();
     let _plugin = plugin_at(None);
-    let agent = session();
+    let agent = session_in_memory();
     let repo = agent.repo();
     let unread = r"could not run: the version of the plugin could not be read in its package\.json\.$";
     assert_match!(said(&agent.start(&repo, "startup"), "systemMessage"), unread);

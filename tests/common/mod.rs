@@ -2,9 +2,15 @@
 // agent session.
 #![allow(dead_code)]
 
+pub mod memory;
+pub mod repos;
+
+pub use repos::{MEMORY, REAL, Repos};
+
 use deterministic_gates::check::CheckedTurn;
 use deterministic_gates::hook::handle_hook;
 use deterministic_gates::outcome::Outcome;
+use deterministic_gates::snapshot::Git;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -122,15 +128,38 @@ pub fn ran(outcomes: Vec<Outcome>, skipped: &[&str], ms: f64) -> CheckedTurn {
 pub struct Turn {
     pub repo: String,
     pub session: String,
+    on: &'static dyn Repos,
 }
 
+/// A turn in a repo of the git of the machine, for the tests that are about git.
 pub fn turn() -> Turn {
-    let made = Turn { repo: temp_repo(), session: format!("test-{}", uuid()) };
+    turn_on(&REAL)
+}
+
+/// A turn in a repo of the git in memory.
+pub fn turn_in_memory() -> Turn {
+    turn_on(&*MEMORY)
+}
+
+fn turn_on(on: &'static dyn Repos) -> Turn {
+    let repo = temp_dir("gates-test-");
+    on.init(&repo);
+    let made = Turn { repo, session: format!("test-{}", uuid()), on };
     made.gates(&[]);
     made
 }
 
 impl Turn {
+    /// The git the engine reads the repo of the turn through.
+    pub fn git(&self) -> &'static dyn Git {
+        self.on.git()
+    }
+
+    /// Commits every file of the repo.
+    pub fn commit_all(&self, message: &str) {
+        self.on.commit_all(&self.repo, message);
+    }
+
     pub fn gates(&self, list: &[Value]) {
         write_gates(&self.repo, list);
     }
@@ -156,10 +185,21 @@ pub const FAILING_GATE: &str = r#"{"gates":[{"name":"fail","severity":"error","f
 pub struct Agent {
     pub id: String,
     folders: Mutex<Vec<String>>,
+    on: &'static dyn Repos,
 }
 
+/// A session over repos of the git of the machine, for the tests that are about git or keep a watch.
 pub fn session() -> Agent {
-    Agent { id: format!("test-{}", uuid()), folders: Mutex::new(Vec::new()) }
+    session_on(&REAL)
+}
+
+/// A session over repos of the git in memory.
+pub fn session_in_memory() -> Agent {
+    session_on(&*MEMORY)
+}
+
+fn session_on(on: &'static dyn Repos) -> Agent {
+    Agent { id: format!("test-{}", uuid()), folders: Mutex::new(Vec::new()), on }
 }
 
 /// What a hook answered: the JSON it prints, or nothing. A hook that could not run fails the test.
@@ -175,13 +215,19 @@ impl Agent {
         self.keep(temp_dir("gates-hook-"))
     }
 
+    /// Makes a repo of a folder, on the git of the session.
+    pub fn init(&self, folder: &str) {
+        self.on.init(folder);
+    }
+
     /// A repo whose gate fails on any changed .ts file.
     pub fn repo(&self) -> String {
         self.repo_with(Some(FAILING_GATE))
     }
 
     pub fn repo_with(&self, gates: Option<&str>) -> String {
-        let path = self.keep(temp_repo());
+        let path = self.folder();
+        self.init(&path);
         write_file(&path, "fail.mjs", "process.exit(1)");
         if let Some(gates) = gates {
             write_file(&path, ".gates.json", gates);
@@ -206,7 +252,7 @@ impl Agent {
 
     /// The hook as the engine answers it, with the error of one that could not run.
     pub fn hook(&self, hook: &str, name: &str, cwd: &str, fields: Value) -> Result<Answer, String> {
-        handle_hook(hook, &self.event(name, cwd, fields))
+        handle_hook(self.on.git(), hook, &self.event(name, cwd, fields))
     }
 
     pub fn start(&self, cwd: &str, source: &str) -> Answer {

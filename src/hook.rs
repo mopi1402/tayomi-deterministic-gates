@@ -4,6 +4,7 @@ use crate::engine::engine_version;
 use crate::js::{Res, cwd, parse_json};
 use crate::report::{broken, failures, summary, tools_missing, tools_to_install};
 use crate::send_back::{Judged, judge, waives_of};
+use crate::snapshot::Git;
 use crate::turn_state::{
     TurnState, forget_conduct, forget_told, forget_turn, read_turn, tell_conduct_once, tell_once, turn_root, write_turn,
 };
@@ -103,9 +104,9 @@ fn cannot_run(error: &str) -> Value {
  * A session that starts starts the watches of its repo. Whatever stops them is told at the prompt, which reads the
  * same gates.
  */
-fn session_hook(session: &str, cwd: &str) {
-    if let Some(root) = configured_root(cwd) {
-        let _ = start_session(session, &root);
+fn session_hook(git: &dyn Git, session: &str, cwd: &str) {
+    if let Some(root) = configured_root(git, cwd) {
+        let _ = start_session(git, session, &root);
     }
 }
 
@@ -113,11 +114,11 @@ fn session_hook(session: &str, cwd: &str) {
  * A prompt ends the turn in progress; from a folder with no gates, or when the turn cannot start, no check will look
  * for a new one. When the gates of the repo miss tools, the agent is asked once to install them.
  */
-fn prompt_hook(session: &str, cwd: &str) -> Option<Value> {
+fn prompt_hook(git: &dyn Git, session: &str, cwd: &str) -> Option<Value> {
     let asked = || -> Res<Option<Value>> {
         forget_turn(session)?;
-        let Some(root) = configured_root(cwd) else { return Ok(None) };
-        let missing = start_turn(session, &root)?;
+        let Some(root) = configured_root(git, cwd) else { return Ok(None) };
+        let missing = start_turn(git, session, &root)?;
         if !tell_once(session, &root, &missing)? {
             return Ok(None);
         }
@@ -137,10 +138,10 @@ fn prompt_hook(session: &str, cwd: &str) -> Option<Value> {
  * A stop checks the repo its turn started in, whatever folder the agent stops in, or that folder's repo otherwise,
  * reads the gates the agent's last message waives, and records what it told the agent for the next stop of the turn.
  */
-fn stop_hook(session: &str, cwd: &str, retry: bool, message: &str) -> Option<Value> {
-    let root = turn_root(session, retry).or_else(|| configured_root(cwd))?;
+fn stop_hook(git: &dyn Git, session: &str, cwd: &str, retry: bool, message: &str) -> Option<Value> {
+    let root = turn_root(session, retry).or_else(|| configured_root(git, cwd))?;
     let stopped = || -> Res<Value> {
-        let checked = check_turn(session, &root)?;
+        let checked = check_turn(git, session, &root)?;
         let turn = read_turn(session, &root).ok_or("the turn was not recorded after its check.")?;
         let config = gates_of(&turn.config)?;
         let names: Vec<String> = config
@@ -162,7 +163,7 @@ fn stop_hook(session: &str, cwd: &str, retry: bool, message: &str) -> Option<Val
  * Handles a hook event of a coding agent: Claude Code and Codex send the same input and read the same output. It does
  * nothing outside git, or in a repo with no gates file.
  */
-pub fn handle_hook(event: &str, text: &str) -> Res<Option<Value>> {
+pub fn handle_hook(git: &dyn Git, event: &str, text: &str) -> Res<Option<Value>> {
     let input = parse_hook_input(text);
     let Some(session) = input.session_id else { return Ok(None) };
     let cwd = input.cwd.unwrap_or_else(cwd);
@@ -178,7 +179,7 @@ pub fn handle_hook(event: &str, text: &str) -> Res<Option<Value>> {
         }
         // A compaction may have summed up how to act on a send-back: the next one says it whole again.
         forget_conduct(&session)?;
-        session_hook(&session, &cwd);
+        session_hook(git, &session, &cwd);
         return Ok(None);
     }
     // Codex gives a session that ends 3 s at most: the hook only stops the watches no other session uses.
@@ -187,9 +188,10 @@ pub fn handle_hook(event: &str, text: &str) -> Res<Option<Value>> {
         return Ok(None);
     }
     Ok(if event == "turn-start" {
-        prompt_hook(&session, &cwd)
+        prompt_hook(git, &session, &cwd)
     } else {
         stop_hook(
+            git,
             &session,
             &cwd,
             input.stop_hook_active.unwrap_or(false),

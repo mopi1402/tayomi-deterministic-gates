@@ -4,7 +4,8 @@ use crate::js::{Res, exists, join};
 use crate::outcome::Outcome;
 use crate::projects::{Project, dirs_of, projects_of};
 use crate::run::{check, check_each, files_of, given_dirs, given_files};
-use crate::watch::judge_watch;
+use crate::snapshot::Git;
+use crate::watch::{judge, kept};
 
 /** A gate of the turn, with its outcome when it ran. */
 pub(super) type Ran = (Gate, Option<Outcome>);
@@ -17,6 +18,12 @@ pub(super) fn at_once<Item: Sync, Done: Send>(items: &[Item], run: impl Fn(&Item
     })
 }
 
+/** The stop of a session the gates run at: where HEAD has left the code of the turn start, its reports are of other code. */
+pub(super) struct Stop<'a> {
+    pub session: &'a str,
+    pub elsewhere: bool,
+}
+
 /**
  * Runs, in parallel, each gate that looks at a changed file. A deleted file counts as changed, since a gate that
  * reads the whole project may break on it, but is never named: a gate given {files} looks at the files left, and
@@ -26,14 +33,16 @@ pub(super) fn at_once<Item: Sync, Done: Send>(items: &[Item], run: impl Fn(&Item
  * project looks at the files that have one, and is skipped when none has.
  */
 pub(super) fn run_gates(
+    git: &dyn Git,
     root: &str,
     gates: &[Gate],
     changed: &[String],
     turn: &str,
     baselines: &(dyn Fn(&Gate) -> Option<String> + Sync),
-    session: Option<&str>,
-    elsewhere: bool,
+    stop: Option<&Stop>,
 ) -> Res<Vec<Ran>> {
+    let session = stop.map(|stop| stop.session);
+    let elsewhere = stop.is_some_and(|stop| stop.elsewhere);
     let ran: Vec<Res<Option<Outcome>>> = at_once(gates, |gate| {
         let matching = files_of(gate, changed);
         if let Some(each) = &gate.each {
@@ -55,7 +64,8 @@ pub(super) fn run_gates(
         }
         let baseline = baselines(gate);
         if let (Some(session), Some(watch)) = (session, &gate.watch) {
-            return judge_watch(session, root, gate, watch, &matching, baseline.as_deref(), elsewhere).map(Some);
+            let watched = kept(git, session, root, gate, watch);
+            return judge(&watched, gate, watch, &matching, baseline.as_deref(), elsewhere).map(Some);
         }
         let dirs = dirs.unwrap_or_default();
         Ok(Some(check(root, gate, &files, turn, baseline.as_deref(), elsewhere, &dirs)))

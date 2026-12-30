@@ -3,6 +3,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::check::{check_all, check_turn, start_turn};
+use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 
 fn cores() -> usize {
@@ -68,7 +69,7 @@ fn runs_at_most_as_many_of_them_at_once_as_there_are_cores() {
     let _serial = serial();
     let t = before_each();
     t.gates(&[gate(30.0)]);
-    let all = check_all(&t.repo, None).expect("the repo is checked");
+    let all = check_all(&Cli, &t.repo, None).expect("the repo is checked");
     assert_eq!(all.outcomes.first().map(|outcome| outcome.ok), Some(true));
     let mut running: i64 = 0;
     let most = read(&join(&t.repo, "log"))
@@ -86,9 +87,9 @@ fn runs_at_most_as_many_of_them_at_once_as_there_are_cores() {
 fn shares_its_time_between_them_at_the_stop_one_that_waited_too_long_is_out_of_time_and_named() {
     let _serial = serial();
     let t = before_each();
-    start_turn(&t.session, &t.repo).expect("the turn starts");
+    start_turn(&Cli, &t.session, &t.repo).expect("the turn starts");
     touch(&t, &sources());
-    let turn = check_turn(&t.session, &t.repo).expect("the turn is checked");
+    let turn = check_turn(&Cli, &t.session, &t.repo).expect("the turn is checked");
     let each = turn.outcomes.first().expect("an outcome");
     assert!(each.timed_out);
     assert!(!each.ok);
@@ -101,9 +102,9 @@ fn shares_its_time_between_them_at_the_stop_one_that_waited_too_long_is_out_of_t
 fn is_red_when_a_project_failed_and_says_which_ones_it_ran_out_of_time_for() {
     let _serial = serial();
     let t = before_each();
-    start_turn(&t.session, &t.repo).expect("the turn starts");
+    start_turn(&Cli, &t.session, &t.repo).expect("the turn starts");
     touch(&t, &[sources(), vec!["p000/bad.ts".to_string()]].concat());
-    let turn = check_turn(&t.session, &t.repo).expect("the turn is checked");
+    let turn = check_turn(&Cli, &t.session, &t.repo).expect("the turn is checked");
     let each = turn.outcomes.first().expect("an outcome");
     // undefined in the TypeScript outcome: the field is a bool here, false when the gate was not out of time.
     assert!(!each.timed_out);
@@ -119,7 +120,7 @@ fn is_red_when_a_project_failed_and_says_which_ones_it_ran_out_of_time_for() {
 fn gives_each_of_them_the_whole_time_of_the_gate_on_a_check_of_the_whole_repo() {
     let _serial = serial();
     let t = before_each();
-    let all = check_all(&t.repo, None).expect("the repo is checked");
+    let all = check_all(&Cli, &t.repo, None).expect("the repo is checked");
     let seen: Vec<(bool, bool)> = all.outcomes.iter().map(|outcome| (outcome.ok, outcome.timed_out)).collect();
     assert_eq!(seen, vec![(true, false)]);
 }

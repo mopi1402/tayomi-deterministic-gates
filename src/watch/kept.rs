@@ -7,9 +7,11 @@ use super::start::{restart_on_frozen_change, start_watch};
 use crate::config::{Gate, Watch};
 use crate::js::{Res, exists, join, now_ms, trim_end};
 use crate::run::cleaned;
+use crate::snapshot::Git;
 use std::time::SystemTime;
 
 pub(super) struct Kept<'a> {
+    git: &'a dyn Git,
     session: &'a str,
     root: &'a str,
     gate: &'a Gate,
@@ -18,8 +20,8 @@ pub(super) struct Kept<'a> {
 }
 
 impl<'a> Kept<'a> {
-    pub(super) fn new(session: &'a str, root: &'a str, gate: &'a Gate, watch: &'a Watch) -> Kept<'a> {
-        Kept { session, root, gate, watch, folder: folder_of(root, gate) }
+    pub(super) fn new(git: &'a dyn Git, session: &'a str, root: &'a str, gate: &'a Gate, watch: &'a Watch) -> Kept<'a> {
+        Kept { git, session, root, gate, watch, folder: folder_of(root, gate) }
     }
 }
 
@@ -49,11 +51,11 @@ impl Watched for Kept<'_> {
     }
 
     fn start(&self) -> Res<()> {
-        start_watch(self.session, self.root, self.gate, self.watch)
+        start_watch(self.git, self.session, self.root, self.gate, self.watch)
     }
 
     fn restart_on_frozen_change(&self) -> Res<()> {
-        restart_on_frozen_change(self.session, self.root, self.watch, &self.folder)
+        restart_on_frozen_change(self.git, self.session, self.root, self.watch, &self.folder)
     }
 
     fn keep(&self) -> Res<()> {

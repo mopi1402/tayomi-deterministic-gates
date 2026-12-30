@@ -3,6 +3,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::config::{Gate, Gates, configured_root, read_gates};
+use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 
 fn lint() -> Value {
@@ -570,9 +571,9 @@ fn finds_the_repo_from_a_folder_inside_it_only_once_it_has_a_gates_file() {
     let _serial = serial();
     let repo = std::fs::canonicalize(temp_repo()).expect("the repo").to_string_lossy().into_owned();
     let found = std::panic::catch_unwind(|| {
-        assert_eq!(configured_root(&repo), None);
+        assert_eq!(configured_root(&Cli, &repo), None);
         write_file(&repo, ".gates.local.json", &file(&[lint()]));
-        assert_eq!(configured_root(&repo), Some(repo.clone()));
+        assert_eq!(configured_root(&Cli, &repo), Some(repo.clone()));
     });
     remove(&repo);
     if let Err(failure) = found {
@@ -585,7 +586,7 @@ fn finds_the_repo_from_a_folder_inside_it_only_once_it_has_a_gates_file() {
 fn gives_nothing_outside_git() {
     let _serial = serial();
     let folder = temp_dir("gates-no-git-");
-    let found = std::panic::catch_unwind(|| assert_eq!(configured_root(&folder), None));
+    let found = std::panic::catch_unwind(|| assert_eq!(configured_root(&Cli, &folder), None));
     remove(&folder);
     if let Err(failure) = found {
         std::panic::resume_unwind(failure);

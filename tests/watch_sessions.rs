@@ -3,6 +3,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::hook::handle_hook;
+use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -76,7 +77,7 @@ fn starts_one_watch_when_two_sessions_start_at_the_same_instant_each_in_its_own_
         child.stdin.take().expect("its input").write_all(event.to_string().as_bytes()).expect("the event written");
         child
     };
-    let end = |id: &str| handle_hook("session-end", &json!({ "session_id": id, "cwd": repo }).to_string());
+    let end = |id: &str| handle_hook(&Cli, "session-end", &json!({ "session_id": id, "cwd": repo }).to_string());
     // Both are started before either is waited for, as Promise.all does.
     let mut children: Vec<_> = sessions.iter().map(|id| hook(id)).collect();
     for child in &mut children {

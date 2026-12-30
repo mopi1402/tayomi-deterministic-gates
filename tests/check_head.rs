@@ -3,6 +3,7 @@ mod common;
 use common::*;
 
 use deterministic_gates::check::{CheckedTurn, check_turn, start_turn};
+use deterministic_gates::snapshot::Cli;
 use serde_json::{Value, json};
 use std::process::{Command, Stdio};
 
@@ -30,11 +31,11 @@ fn git_as_fails(repo: &str, args: &[&str]) -> bool {
 }
 
 fn start(session: &str, repo: &str) {
-    start_turn(session, repo).expect("the turn starts");
+    start_turn(&Cli, session, repo).expect("the turn starts");
 }
 
 fn check(session: &str, repo: &str) -> CheckedTurn {
-    check_turn(session, repo).expect("the turn is checked")
+    check_turn(&Cli, session, repo).expect("the turn is checked")
 }
 
 /// The checked turn, with what each gate said by its name.

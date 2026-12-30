@@ -7,6 +7,7 @@ mod settle;
 mod start;
 mod supervise;
 
+use crate::snapshot::Git;
 pub use cycles::{Counted, Turned};
 pub use delays::TURN_START_MS;
 pub use folder::{end_session, keep_watch};
@@ -59,17 +60,15 @@ pub fn judge(
     }
 }
 
-/** Judges a turn on the watch the engine keeps for the gate. */
-pub fn judge_watch(
-    session: &str,
-    root: &str,
-    gate: &Gate,
-    watch: &Watch,
-    files: &[String],
-    baseline: Option<&str>,
-    elsewhere: bool,
-) -> Res<Outcome> {
-    judge(&Kept::new(session, root, gate, watch), gate, watch, files, baseline, elsewhere)
+/** The watch the engine keeps for a gate of a repo, for a session to be judged on. */
+pub fn kept<'a>(
+    git: &'a dyn Git,
+    session: &'a str,
+    root: &'a str,
+    gate: &'a Gate,
+    watch: &'a Watch,
+) -> impl Watched + 'a {
+    Kept::new(git, session, root, gate, watch)
 }
 
 /** The verdict of a cycle: its failed lines, or for a compared gate, the lines it added to the report of the turn start. */
@@ -99,9 +98,4 @@ pub fn report(watched: &dyn Watched, gate: &Gate, watch: &Watch) -> Res<Option<S
         Settled::Cycle(_, cycle) => Some(cycle),
         _ => None,
     })
-}
-
-/** The report the watch the engine keeps for a compared gate gives the turn start. */
-pub fn watch_report(session: &str, root: &str, gate: &Gate, watch: &Watch) -> Res<Option<String>> {
-    report(&Kept::new(session, root, gate, watch), gate, watch)
 }

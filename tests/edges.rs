@@ -8,7 +8,7 @@ use deterministic_gates::config::{Gate, Gates, gates_of, read_gates, read_gates_
 use deterministic_gates::outcome::failed;
 use deterministic_gates::report_cache::cached_reports;
 use deterministic_gates::run::{check, whole_project};
-use deterministic_gates::snapshot::snapshot;
+use deterministic_gates::snapshot::{Cli, Git};
 use deterministic_gates::turn_state::read_turn;
 use serde_json::{Value, json};
 use std::time::Instant;
@@ -51,11 +51,11 @@ impl Drop for Root {
 }
 
 fn start(turn: &Turn) -> Vec<String> {
-    start_turn(&turn.session, &turn.repo).expect("the turn starts")
+    start_turn(&Cli, &turn.session, &turn.repo).expect("the turn starts")
 }
 
 fn checked(turn: &Turn) -> CheckedTurn {
-    check_turn(&turn.session, &turn.repo).expect("the turn is checked")
+    check_turn(&Cli, &turn.session, &turn.repo).expect("the turn is checked")
 }
 
 fn compared(name: &str) -> Value {
@@ -141,7 +141,7 @@ process.exit(existsSync("a.ts") ? 1 : 0);"#;
     write_file(&t.repo, "a.ts", "1");
     assert_eq!(checked(&t).outcomes.first().map(|outcome| outcome.broken), Some(true));
     let gates = gates_of(&read_gates_files(&t.repo).expect("the gates files")).expect("the gates").gates;
-    let (_, tree) = snapshot(&t.repo).expect("a snapshot");
+    let (_, tree) = Cli.snapshot(&t.repo).expect("a snapshot");
     assert_eq!(cached_reports(&t.repo, &tree)(&gates[0]), None);
 }
 
@@ -183,7 +183,7 @@ fn tells_the_command_of_a_gate_that_no_turn_ends() {
     write_file(&t.repo, "a.ts", "1");
     let run = ["sh", "-c", "echo ${GATES_NO_TURN:-none}"];
     t.gates(&[json!({ "name": "env", "severity": "error", "files": "\\.ts$", "run": run })]);
-    let all = check_all(&t.repo, None).expect("the repo is checked");
+    let all = check_all(&Cli, &t.repo, None).expect("the repo is checked");
     assert_eq!(all.outcomes.first().map(|outcome| outcome.output.as_str()), Some("1"));
 }
 

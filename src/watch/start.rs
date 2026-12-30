@@ -9,7 +9,7 @@ use crate::command::{command_of, tool_env};
 use crate::config::{Gate, Watch};
 use crate::engine::program;
 use crate::js::{Res, join, regex, test};
-use crate::snapshot::list_files;
+use crate::snapshot::Git;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
  * Starts the watch of a gate in the background, unless it already runs, and records that the session uses it: it
  * outlives the hook that starts it, until no session uses it.
  */
-pub fn start_watch(session: &str, root: &str, gate: &Gate, watch: &Watch) -> Res<()> {
+pub fn start_watch(git: &dyn Git, session: &str, root: &str, gate: &Gate, watch: &Watch) -> Res<()> {
     let folder = folder_of(root, gate);
     std::fs::create_dir_all(&folder).map_err(told(&folder))?;
     touch(&folder)?;
@@ -29,19 +29,19 @@ pub fn start_watch(session: &str, root: &str, gate: &Gate, watch: &Watch) -> Res
         return Ok(());
     }
     // Another hook may have started it between the look above and the lock.
-    let launched = if state_of(&folder) != State::Running { launch(&folder, root, watch) } else { Ok(()) };
+    let launched = if state_of(&folder) != State::Running { launch(git, &folder, root, watch) } else { Ok(()) };
     unlock_start(&folder);
     launched
 }
 
 /** The files of the repo the watch lists only as it starts, one per line. */
-fn frozen_files(root: &str, watch: &Watch) -> Res<String> {
+fn frozen_files(git: &dyn Git, root: &str, watch: &Watch) -> Res<String> {
     let Some(frozen) = &watch.frozen else { return Ok(String::new()) };
     let frozen = regex(frozen)?;
-    Ok(list_files(root)?.into_iter().filter(|file| test(&frozen, file)).collect::<Vec<_>>().join("\n"))
+    Ok(git.list_files(root)?.into_iter().filter(|file| test(&frozen, file)).collect::<Vec<_>>().join("\n"))
 }
 
-fn launch(folder: &str, root: &str, watch: &Watch) -> Res<()> {
+fn launch(git: &dyn Git, folder: &str, root: &str, watch: &Watch) -> Res<()> {
     remove(&join(&[folder, "idle"]));
     // The first cycle of a watch reads every file there is: it owes a cycle for none.
     let _ = std::fs::remove_dir_all(join(&[folder, "owed"]));
@@ -52,7 +52,7 @@ fn launch(folder: &str, root: &str, watch: &Watch) -> Res<()> {
     let name = watch.run.first().map(String::as_str).unwrap_or_default();
     let command = command_of(root, name, root)?;
     // Listed before the watch starts: a file created in between counts as one it may not know, never the other way.
-    write(&join(&[folder, "frozen"]), &frozen_files(root, watch)?)?;
+    write(&join(&[folder, "frozen"]), &frozen_files(git, root, watch)?)?;
     let log_file = join(&[folder, "output.log"]);
     let log = std::fs::File::create(&log_file).map_err(told(&log_file))?;
     let errors = log.try_clone().map_err(told(&log_file))?;
@@ -87,16 +87,22 @@ fn launch(folder: &str, root: &str, watch: &Watch) -> Res<()> {
  * Starts the watch again when a file it lists only as it starts was created or deleted since: its first cycle then
  * reads every file there is. Only one hook does, and only the watch it looked at: another session may be here too.
  */
-pub(super) fn restart_on_frozen_change(session: &str, root: &str, watch: &Watch, folder: &str) -> Res<()> {
+pub(super) fn restart_on_frozen_change(
+    git: &dyn Git,
+    session: &str,
+    root: &str,
+    watch: &Watch,
+    folder: &str,
+) -> Res<()> {
     if watch.frozen.is_none() || state_of(folder) != State::Running {
         return Ok(());
     }
     let listed = join(&[folder, "frozen"]);
-    if read_text(&listed) == frozen_files(root, watch)? || !lock_start(folder) {
+    if read_text(&listed) == frozen_files(git, root, watch)? || !lock_start(folder) {
         return Ok(());
     }
     let restarted = (|| -> Res<bool> {
-        if state_of(folder) != State::Running || read_text(&listed) == frozen_files(root, watch)? {
+        if state_of(folder) != State::Running || read_text(&listed) == frozen_files(git, root, watch)? {
             return Ok(false);
         }
         // Stopped by the engine, so that another session waiting on the watch does not take it for one that broke.
@@ -108,7 +114,7 @@ pub(super) fn restart_on_frozen_change(session: &str, root: &str, watch: &Watch,
             waited += POLL_MS as f64;
         }
         if state_of(folder) != State::Running {
-            launch(folder, root, watch)?;
+            launch(git, folder, root, watch)?;
         }
         Ok(true)
     })();

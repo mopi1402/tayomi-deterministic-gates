@@ -1,7 +1,7 @@
 // The helpers of the engine a repo with no Node needs: the gates of the catalog name them as scripts under {engine}/,
 // and the engine runs them itself, as this program.
 use crate::js::{Res, regex, trim};
-use crate::snapshot::files_as;
+use crate::snapshot::{Cli, Git};
 use std::collections::HashMap;
 
 /** Set for a gate whose prompt the repo replaces: its command leaves out the line it would tell the agent itself. */
@@ -63,7 +63,7 @@ pub fn new_suppressions(before: Option<&str>, after: &str) -> Vec<Suppression> {
 }
 
 fn new_suppressions_in(root: &str, turn: &str, files: &[String]) -> Res<i32> {
-    let before = files_as(root, turn, files)?;
+    let before = Cli.files_as(root, turn, files)?;
     let mut found = Vec::new();
     for (file, before) in files.iter().zip(before) {
         let bytes = std::fs::read(crate::js::resolve(&[root, file])).map_err(|error| format!("{file}: {error}"))?;

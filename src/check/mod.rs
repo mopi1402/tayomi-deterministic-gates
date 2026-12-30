@@ -12,7 +12,7 @@ use crate::config::{Gate, Gates, Prompts, gates_of, read_gates_files};
 use crate::js::Res;
 use crate::outcome::Outcome;
 use crate::run::files_of;
-use crate::snapshot::{changed_since, commit_named, empty_commit, working_tree};
+use crate::snapshot::Git;
 use gates::{Ran, run_gates};
 use std::time::Instant;
 
@@ -78,13 +78,13 @@ fn checked_turn(
  * commit as the turn: what a branch brings, for a hook before a push or a CI, in a repo whose old problems would
  * fail the whole check. A compared gate is then not judged, and named: nothing holds its report as of that commit.
  */
-pub fn check_all(root: &str, since: Option<&str>) -> Res<CheckedTurn> {
+pub fn check_all(git: &dyn Git, root: &str, since: Option<&str>) -> Res<CheckedTurn> {
     let started = Instant::now();
     let from = match since {
-        None => empty_commit(root)?,
-        Some(since) => commit_named(root, since).ok_or_else(|| format!("{since} is not a commit of this repo."))?,
+        None => git.empty_commit(root)?,
+        Some(since) => git.commit_named(root, since).ok_or_else(|| format!("{since} is not a commit of this repo."))?,
     };
-    let files = changed_since(root, &from, &working_tree(root)?)?;
+    let files = git.changed_since(root, &from, &git.working_tree(root)?)?;
     let config = gates_of(&read_gates_files(root)?)?;
     let left_out = |gate: &Gate| since.is_some() && gate.compared && !files_of(gate, &files).is_empty();
     let unjudged: Vec<String> =
@@ -92,7 +92,7 @@ pub fn check_all(root: &str, since: Option<&str>) -> Res<CheckedTurn> {
     let judged: Vec<Gate> = config.gates.iter().filter(|gate| !left_out(gate)).cloned().collect();
     // Said through the environment of the command of each gate: a check runs alone in this process.
     whole_check();
-    let results = run_gates(root, &judged, &files, &from, &|_| Some(String::new()), None, false)?;
+    let results = run_gates(git, root, &judged, &files, &from, &|_| Some(String::new()), None)?;
     let mut notes: Vec<String> = unjudged
         .iter()
         .map(|name| format!("{name} not judged: a compared gate has no report as of the commit given to --since"))
