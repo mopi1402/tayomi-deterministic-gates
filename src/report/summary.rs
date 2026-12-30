@@ -80,6 +80,11 @@ fn pass_lines(passed: &[&Outcome], show_all: bool) -> Vec<String> {
     vec![shown.join("  ")]
 }
 
+// A count of the totals, said only when there is something to count.
+fn counted(count: usize, what: &str) -> String {
+    if count == 0 { String::new() } else { format!(" · {count} {what}") }
+}
+
 fn result_lines(turn: &CheckedTurn, after: &str, waived: &[(String, String)]) -> Vec<String> {
     let slowest =
         |list: &mut Vec<&Outcome>| list.sort_by(|a, b| b.ms.partial_cmp(&a.ms).unwrap_or(std::cmp::Ordering::Equal));
@@ -91,25 +96,33 @@ fn result_lines(turn: &CheckedTurn, after: &str, waived: &[(String, String)]) ->
     let left: Vec<&Outcome> = failing.iter().filter(|outcome| reason_of(&outcome.name).is_some()).copied().collect();
     let mut late: Vec<&Outcome> = turn.outcomes.iter().filter(|outcome| outcome.timed_out).collect();
     slowest(&mut late);
-    let mut passed: Vec<&Outcome> = turn.outcomes.iter().filter(|outcome| outcome.ok).collect();
+    let mut passed: Vec<&Outcome> =
+        turn.outcomes.iter().filter(|outcome| outcome.ok && !outcome.not_compared).collect();
     slowest(&mut passed);
-    let left_out = if left.is_empty() { String::new() } else { format!(" · {} waived", left.len()) };
-    let out_of_time = if late.is_empty() { String::new() } else { format!(" · {} out of time", late.len()) };
-    let not_run = if turn.skipped.is_empty() { String::new() } else { format!(" · {} skipped", turn.skipped.len()) };
+    // A compared gate with nothing to compare with ran, and nothing judged it: neither green nor red.
+    let apart: Vec<&Outcome> = turn.outcomes.iter().filter(|outcome| outcome.not_compared).collect();
+    let counts = [
+        counted(left.len(), "waived"),
+        counted(late.len(), "out of time"),
+        counted(apart.len(), "not compared"),
+        counted(turn.skipped.len(), "skipped"),
+    ]
+    .concat();
     let tone = if !red.is_empty() {
         FAIL
     } else if !left.is_empty() {
         WARN
-    } else if !late.is_empty() {
+    } else if !late.is_empty() || !apart.is_empty() {
         LATE
     } else {
         PASS
     };
     let totals = format!("{}/{} gates green in {}", passed.len(), turn.outcomes.len(), duration(turn.ms));
-    let mut lines = vec![format!("{}  {totals}{left_out}{out_of_time}{not_run}{after}", paint(tone, LABEL))];
+    let mut lines = vec![format!("{}  {totals}{counts}{after}", paint(tone, LABEL))];
     lines.extend(red.iter().map(|outcome| gate_line(&paint(FAIL, "✗"), outcome)));
     lines.extend(left.iter().flat_map(|outcome| waived_lines(outcome, reason_of(&outcome.name).unwrap_or_default())));
     lines.extend(late.iter().map(|outcome| gate_line(&paint(LATE, "⏱"), outcome)));
+    lines.extend(apart.iter().map(|outcome| gate_line(&paint(LATE, "○"), outcome)));
     lines.extend(pass_lines(&passed, turn.show_all_passes));
     if !turn.skipped.is_empty() {
         lines.push(skipped_line(&turn.skipped));

@@ -60,6 +60,7 @@ fn says_which_compared_gates_had_no_report_to_compare_with_instead_of_a_silent_g
         "note: {}",
         note(&checked)
     );
+    assert_eq!(find(&checked, "dead").map(|outcome| (outcome.ok, outcome.not_compared)), Some((true, true)));
 }
 
 // describe: the gates a turn is checked with

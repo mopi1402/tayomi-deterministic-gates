@@ -98,28 +98,14 @@ pub fn check_turn(git: &dyn Git, session: &str, root: &str) -> Res<CheckedTurn> 
         keep_watch(root, gate)?;
     }
     let ready = runnable(&config.gates, &missing);
-    let results = run_gates(git, root, &ready, &changed, &from, &baselines, Some(&Stop { session, elsewhere }))?;
+    let mut results = run_gates(git, root, &ready, &changed, &from, &baselines, Some(&Stop { session, elsewhere }))?;
+    let uncompared = not_compared(&mut results, &baselines, &of_turn);
     cache_reports(root, &end, &end_reports(&results, &baselines, elsewhere));
     write_turn(session, root, &TurnState { checked: true, ..turn.clone() })?;
     if let Some(there) = &there {
         let at = kept.as_ref().and_then(|kept| kept.at).unwrap_or_else(now_ms);
         write_there(session, &shared, &observed(git, root, there, at))?;
     }
-    // A compared gate with no report from the turn start can only count its exit code, and a watch has none: a green it
-    // did not earn is said.
-    let uncompared = results
-        .iter()
-        .filter(|(gate, outcome)| outcome.is_some() && gate.compared && baselines(gate).is_none())
-        .map(|(gate, _)| {
-            let name = &gate.name;
-            if of_turn(gate).is_some() {
-                format!("{name} not compared: its report of the turn start is of the code HEAD left, and its lines name no file")
-            } else if gate.watch.is_some() {
-                format!("{name} not judged: no report from the turn start to compare its cycle with")
-            } else {
-                format!("{name} not compared: no report from the turn start, only its exit code counted")
-            }
-        });
     // Only a gate the turn concerned is named: one that would not have run anyway costs nothing to miss.
     let not_run = missing
         .iter()
@@ -134,6 +120,33 @@ pub fn check_turn(git: &dyn Git, session: &str, root: &str) -> Res<CheckedTurn> 
     notes.extend(refused_notes(&config.refused));
     notes.extend(not_run);
     Ok(checked_turn(changed, results, started, notes, config))
+}
+
+/**
+ * A compared gate with no report from the turn start can only count its exit code, and a watch has none: a green it
+ * did not earn is marked, and each such gate is said, with why it had no report.
+ */
+fn not_compared(
+    results: &mut [Ran],
+    baselines: &dyn Fn(&Gate) -> Option<String>,
+    of_turn: &dyn Fn(&Gate) -> Option<String>,
+) -> Vec<String> {
+    let mut said = Vec::new();
+    for (gate, outcome) in results {
+        let Some(outcome) = outcome.as_mut().filter(|_| gate.compared && baselines(gate).is_none()) else { continue };
+        outcome.not_compared = outcome.ok;
+        let name = &gate.name;
+        said.push(if of_turn(gate).is_some() {
+            format!(
+                "{name} not compared: its report of the turn start is of the code HEAD left, and its lines name no file"
+            )
+        } else if gate.watch.is_some() {
+            format!("{name} not judged: no report from the turn start to compare its cycle with")
+        } else {
+            format!("{name} not compared: no report from the turn start, only its exit code counted")
+        });
+    }
+    said
 }
 
 fn config_note(changed_files: &[String]) -> Vec<String> {

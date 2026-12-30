@@ -19,6 +19,8 @@ pub struct Outcome {
     pub blocks: Option<Vec<Block>>,
     /** For such a gate that failed: the folders of the projects it ran out of time for, so did not judge. */
     pub unjudged: Vec<String>,
+    /** A compared gate that ran with no report from the turn start to compare with: nothing judged what it said. */
+    pub not_compared: bool,
 }
 
 /** What a gate said in one project, by the folder of the project: a dot for the root of the repo. */

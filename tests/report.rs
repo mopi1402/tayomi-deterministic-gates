@@ -96,6 +96,16 @@ fn keeps_as_many_characters_as_it_is_given() {
     assert_eq!(excerpt(&lines.join("\n"), 100_000.0), lines.join("\n"));
 }
 
+// A compared gate with no report from the turn start ran, and nothing judged what it said.
+#[test]
+fn shows_a_compared_gate_nothing_judged_apart_from_the_green_in_the_colour_of_a_gate_out_of_time() {
+    let _serial = serial();
+    let outcomes = vec![Outcome { not_compared: true, ..outcome("dead", true) }, outcome("lint", true)];
+    let said = summary(&ran(outcomes, &[], 20.0), "", &no_waiver());
+    assert_eq!(shown(&said), ["● gates  1/2 gates green in 20 ms · 1 not compared", "○ dead 10 ms", "✓ lint 10 ms"]);
+    assert!(said.starts_with("\x1b[1;33m● gates"), "{said:?}");
+}
+
 // "names, after a red gate that runs in each project, the projects it failed in"
 #[test]
 fn names_after_a_red_gate_that_runs_in_each_project_the_projects_it_failed_in() {
