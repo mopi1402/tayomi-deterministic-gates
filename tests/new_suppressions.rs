@@ -2,7 +2,7 @@
 mod common;
 use common::*;
 
-use deterministic_gates::helpers::{Suppression, held_by, new_past, new_suppressions};
+use deterministic_gates::helpers::{Suppression, new_among, new_suppressions};
 use serde_json::json;
 
 fn lines(found: Vec<Suppression>) -> Vec<usize> {
@@ -114,14 +114,37 @@ fn sends_the_agent_back_for_a_suppression_the_turn_added_as_the_gate_of_the_cata
     );
 }
 
-// A file the turn moved, or split, holds what the file it came from held: the gate is given no file the turn removed.
+// A file the turn moved, or split, holds what the files it came from held: the gate is given no file the turn removed.
 #[test]
 fn leaves_in_a_file_the_turn_created_the_suppressions_of_the_files_it_removed_each_one_once() {
     let _serial = serial();
-    let mut held = held_by(&["import os  # noqa: F401\n", "import re  # noqa: F401\n"]);
-    assert_eq!(new_past(&mut held, "import os  # noqa: F401\nimport re  # noqa: F401\n"), []);
-    let again = new_past(&mut held, "import os  # noqa: F401\n");
-    assert_eq!(again, [Suppression { line: 1, text: "import os  # noqa: F401".into() }]);
+    let removed = ["import os  # noqa: F401\n", "import re  # noqa: F401\n"];
+    let both = (None, "import os  # noqa: F401\nimport re  # noqa: F401\n");
+    let again = (None, "import os  # noqa: F401\n");
+    assert_eq!(
+        new_among(&[both, again], &removed),
+        [(1, Suppression { line: 1, text: "import os  # noqa: F401".into() })]
+    );
+}
+
+// A file split while it stays: what it lost is in the file made from it.
+#[test]
+fn leaves_in_a_file_the_suppressions_another_file_of_the_turn_lost_each_one_once() {
+    let _serial = serial();
+    let split = (Some("import os  # noqa: F401\nimport re\n"), "import re\n");
+    let made = (None, "import os  # noqa: F401\n");
+    assert_eq!(new_among(&[made, split], &[]), []);
+    let twice = (None, "import os  # noqa: F401\nimport os  # noqa: F401\n");
+    assert_eq!(new_among(&[twice, split], &[]), [(0, Suppression { line: 2, text: "import os  # noqa: F401".into() })]);
+}
+
+// A suppression a file keeps is its own: it stands for no other one.
+#[test]
+fn tells_as_new_a_suppression_that_another_file_of_the_turn_holds_and_kept() {
+    let _serial = serial();
+    let kept = (Some("import os  # noqa: F401\n"), "import os  # noqa: F401\nimport re\n");
+    let made = (None, "import os  # noqa: F401\n");
+    assert_eq!(new_among(&[kept, made], &[]), [(1, Suppression { line: 1, text: "import os  # noqa: F401".into() })]);
 }
 
 // The files the turn removed are asked to the real git.

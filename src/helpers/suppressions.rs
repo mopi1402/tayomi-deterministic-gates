@@ -16,7 +16,20 @@ pub struct Suppression {
 }
 
 /** The suppressions some texts held, each with the times it was there: what a turn may hold again without adding one. */
-pub struct Held(HashMap<String, usize>);
+struct Held(HashMap<String, usize>);
+
+impl Held {
+    /** Whether one of them stands for this suppression, which spends it. */
+    fn spend(&mut self, suppression: &str) -> bool {
+        self.0.get_mut(suppression).filter(|left| **left > 0).map(|left| *left -= 1).is_some()
+    }
+
+    fn add(&mut self, other: Held) {
+        for (suppression, times) in other.0 {
+            *self.0.entry(suppression).or_default() += times;
+        }
+    }
+}
 
 // A suppression from where it starts to the end of its line, without the code before it: a change of that code does
 // not make it new.
@@ -24,8 +37,7 @@ fn suppression_of(pattern: &regress::Regex, line: &str) -> Option<String> {
     pattern.find(line).map(|found| trim(&line[found.start()..]).to_string())
 }
 
-/** The suppressions of these texts, as the turn started. */
-pub fn held_by(texts: &[&str]) -> Held {
+fn held_by(texts: &[&str]) -> Held {
     let mut held = HashMap::new();
     let Ok(pattern) = regex(SUPPRESSIONS) else { return Held(held) };
     for line in texts.iter().flat_map(|text| text.split('\n')) {
@@ -36,18 +48,14 @@ pub fn held_by(texts: &[&str]) -> Held {
     Held(held)
 }
 
-/**
- * The suppressions the text holds past the ones held as the turn started. Each one held stands for one of now that
- * says the same, and is spent by it: a second one beside it is new, in this text or in the next one given.
- */
-pub fn new_past(held: &mut Held, after: &str) -> Vec<Suppression> {
+// The suppressions the text holds past the ones held. Each one held stands for one of now that says the same, and is
+// spent by it: a second one beside it is new.
+fn new_past(held: &mut Held, after: &str) -> Vec<Suppression> {
     let Ok(pattern) = regex(SUPPRESSIONS) else { return Vec::new() };
     let mut found = Vec::new();
     for (index, text) in after.split('\n').enumerate() {
-        let Some(suppression) = suppression_of(&pattern, text) else { continue };
-        match held.0.get_mut(&suppression) {
-            Some(left) if *left > 0 => *left -= 1,
-            _ => found.push(Suppression { line: index + 1, text: trim(text).to_string() }),
+        if suppression_of(&pattern, text).is_some_and(|suppression| !held.spend(&suppression)) {
+            found.push(Suppression { line: index + 1, text: trim(text).to_string() });
         }
     }
     found
@@ -59,24 +67,33 @@ pub fn new_suppressions(before: Option<&str>, after: &str) -> Vec<Suppression> {
 }
 
 /**
- * A file the turn created is compared with the files it removed, all of them at once: a file moved, or split into
- * several, holds no more than the ones it came from did.
+ * The suppressions the turn added to these files, each given as its text when the turn started and now, with the
+ * place of its file in the list. What a file lost, and what a removed file held, stands once for a suppression that
+ * says the same in another file: a file moved, or split into several, holds no more than the ones it came from did.
  */
+pub fn new_among(files: &[(Option<&str>, &str)], removed: &[&str]) -> Vec<(usize, Suppression)> {
+    let mut moved = held_by(removed);
+    let mut found = Vec::new();
+    for (at, (before, after)) in files.iter().enumerate() {
+        let mut own = held_by(&[before.unwrap_or_default()]);
+        found.extend(new_past(&mut own, after).into_iter().map(|new| (at, new)));
+        moved.add(own);
+    }
+    let Ok(pattern) = regex(SUPPRESSIONS) else { return found };
+    found.retain(|(_, new)| !suppression_of(&pattern, &new.text).is_some_and(|suppression| moved.spend(&suppression)));
+    found
+}
+
 pub(super) fn new_suppressions_in(root: &str, turn: &str, files: &[String]) -> Res<i32> {
     let before = Cli.files_as(root, turn, files)?;
     let removed = Cli.files_as(root, turn, &removed_since(root, turn)?)?;
-    let mut held_by_removed = held_by(&removed.iter().flatten().map(String::as_str).collect::<Vec<_>>());
-    let mut found = Vec::new();
-    for (file, before) in files.iter().zip(before) {
+    let mut after = Vec::new();
+    for file in files {
         let bytes = std::fs::read(crate::js::resolve(&[root, file])).map_err(|error| format!("{file}: {error}"))?;
-        let after = String::from_utf8_lossy(&bytes);
-        let new = match before {
-            Some(before) => new_suppressions(Some(&before), &after),
-            None => new_past(&mut held_by_removed, &after),
-        };
-        for Suppression { line, text } in new {
-            found.push(format!("{file}:{line}: {text}"));
-        }
+        after.push(String::from_utf8_lossy(&bytes).into_owned());
     }
+    let texts: Vec<_> = before.iter().zip(&after).map(|(before, after)| (before.as_deref(), after.as_str())).collect();
+    let new = new_among(&texts, &removed.iter().flatten().map(String::as_str).collect::<Vec<_>>());
+    let found: Vec<_> = new.iter().map(|(at, new)| format!("{}:{}: {}", files[*at], new.line, new.text)).collect();
     Ok(told("New rule suppressions: fix the code, never the check.", &found))
 }
