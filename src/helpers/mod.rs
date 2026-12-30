@@ -4,7 +4,7 @@ mod long_files;
 mod suppressions;
 
 pub use long_files::{Length, line_count, options_of, too_long};
-pub use suppressions::{Suppression, new_suppressions};
+pub use suppressions::{Held, Suppression, held_by, new_past, new_suppressions};
 
 use crate::js::Res;
 

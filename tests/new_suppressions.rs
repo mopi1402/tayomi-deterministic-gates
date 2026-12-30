@@ -2,7 +2,7 @@
 mod common;
 use common::*;
 
-use deterministic_gates::helpers::{Suppression, new_suppressions};
+use deterministic_gates::helpers::{Suppression, held_by, new_past, new_suppressions};
 use serde_json::json;
 
 fn lines(found: Vec<Suppression>) -> Vec<usize> {
@@ -83,18 +83,24 @@ fn ignores_the_words_of_ordinary_code() {
     assert_eq!(new_suppressions(Some(""), "const ignore = { type: 'x' };\nfunction disable() {}\n"), []);
 }
 
-// The engine runs this helper itself, so the gate of the catalog is played through a whole turn.
-#[test]
-fn sends_the_agent_back_for_a_suppression_the_turn_added_as_the_gate_of_the_catalog_runs_it() {
-    let _serial = serial();
-    let agent = session();
+/// A turn that starts in a repo whose gate is the one of the catalog, with a file that holds one suppression.
+fn turn_on_a_file_with_a_suppression() -> (Agent, String) {
     let run = json!(["{engine}/helpers/new-suppressions.ts", "{turn}", "{files}"]);
     let gate = json!({ "name": "no-new-suppressions", "severity": "error", "files": "\\.py$", "run": run });
+    let agent = session();
     let repo = agent.repo_with(Some(&json!({ "gates": [gate] }).to_string()));
     write_file(&repo, "a.py", "import os  # noqa: F401\n");
     commit_all(&repo, "start");
     agent.start(&repo, "startup");
     agent.prompt(&repo);
+    (agent, repo)
+}
+
+// The engine runs this helper itself, so the gate of the catalog is played through a whole turn.
+#[test]
+fn sends_the_agent_back_for_a_suppression_the_turn_added_as_the_gate_of_the_catalog_runs_it() {
+    let _serial = serial();
+    let (agent, repo) = turn_on_a_file_with_a_suppression();
     write_file(&repo, "a.py", "import os  # noqa: F401\nimport sys\n");
     assert_eq!(said(&agent.stop(&repo), "decision"), "");
     agent.prompt(&repo);
@@ -106,4 +112,29 @@ fn sends_the_agent_back_for_a_suppression_the_turn_added_as_the_gate_of_the_cata
         reason.contains("New rule suppressions: fix the code, never the check.\na.py:2: import sys  # noqa: F401"),
         "{reason}"
     );
+}
+
+// A file the turn moved, or split, holds what the file it came from held: the gate is given no file the turn removed.
+#[test]
+fn leaves_in_a_file_the_turn_created_the_suppressions_of_the_files_it_removed_each_one_once() {
+    let _serial = serial();
+    let mut held = held_by(&["import os  # noqa: F401\n", "import re  # noqa: F401\n"]);
+    assert_eq!(new_past(&mut held, "import os  # noqa: F401\nimport re  # noqa: F401\n"), []);
+    let again = new_past(&mut held, "import os  # noqa: F401\n");
+    assert_eq!(again, [Suppression { line: 1, text: "import os  # noqa: F401".into() }]);
+}
+
+// The files the turn removed are asked to the real git.
+#[test]
+fn leaves_the_suppressions_of_a_file_the_turn_moved_and_finds_one_more_in_a_file_it_created() {
+    let _serial = serial();
+    let (agent, repo) = turn_on_a_file_with_a_suppression();
+    std::fs::remove_file(join(&repo, "a.py")).expect("removed");
+    write_file(&repo, "moved/a.py", "import os  # noqa: F401\n");
+    assert_eq!(said(&agent.stop(&repo), "decision"), "");
+    agent.prompt(&repo);
+    write_file(&repo, "b.py", "import os  # noqa: F401\n");
+    let stopped = agent.stop(&repo);
+    assert_eq!(said(&stopped, "decision"), "block");
+    assert!(said(&stopped, "reason").contains("b.py:1: import os  # noqa: F401"), "{}", said(&stopped, "reason"));
 }

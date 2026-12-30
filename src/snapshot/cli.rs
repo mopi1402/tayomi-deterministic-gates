@@ -103,9 +103,14 @@ pub fn working_tree_of(root: &str, files: &[String]) -> Res<String> {
     tree
 }
 
-/** The files a commit has that the working tree no longer does. A file moved is one removed: git pairs none here. */
+/**
+ * The files a commit has that the working tree no longer does. A file moved is one removed: git pairs none here. Git
+ * reads the working tree through its index, so it also names a file of the commit that was never added: only the
+ * ones gone from the disk are kept.
+ */
 pub fn removed_since(root: &str, commit: &str) -> Res<Vec<String>> {
-    Ok(paths(&git(root, &["diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", commit], &[], None)?))
+    let named = git(root, &["diff", "-z", "--name-only", "--no-renames", "--diff-filter=D", commit], &[], None)?;
+    Ok(paths(&named).into_iter().filter(|file| !exists(&resolve(&[root, file]))).collect())
 }
 
 // A file as a commit holds it, read alone: for the name the batch below cannot take.

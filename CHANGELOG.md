@@ -12,6 +12,7 @@
 
 - A session that ends removes its state, and the folder of a watch no session uses any more, from the temporary folder
 - A file deleted while another one like it is created counts as changed
+- `no-new-suppressions` leaves the suppressions of a file the turn moved or split
 
 ## 1.0.1
 
