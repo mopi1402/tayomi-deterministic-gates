@@ -33,7 +33,8 @@ pub fn projects_of(root: &str, marker: &str, files: &[String]) -> Vec<Project> {
         let folders: Vec<&str> = file.split('/').collect();
         let folders = &folders[..folders.len() - 1];
         // From the folder of the file up to the root, which no folder names.
-        let mut above: Vec<String> = (0..folders.len()).map(|depth| folders[..folders.len() - depth].join("/")).collect();
+        let mut above: Vec<String> =
+            (0..folders.len()).map(|depth| folders[..folders.len() - depth].join("/")).collect();
         above.push(ROOT.to_string());
         let Some(dir) = above.into_iter().find(|dir| holds_marker(dir)) else { continue };
         let in_project = if dir == ROOT { file.clone() } else { file[dir.len() + 1..].to_string() };
@@ -51,8 +52,10 @@ pub fn projects_of(root: &str, marker: &str, files: &[String]) -> Vec<Project> {
  * front, and a dot for `base` itself. A deleted file counts for its folder, but a folder that is gone is left out.
  */
 pub fn dirs_of(base: &str, files: &[String]) -> Vec<String> {
-    let mut dirs: Vec<String> =
-        unique(files.iter().map(|file| folder_of(file))).into_iter().filter(|dir| exists(&join(&[base, dir]))).collect();
+    let mut dirs: Vec<String> = unique(files.iter().map(|file| folder_of(file)))
+        .into_iter()
+        .filter(|dir| exists(&join(&[base, dir])))
+        .collect();
     sort16(&mut dirs);
     dirs.into_iter().map(|dir| if dir.is_empty() { ROOT.to_string() } else { format!("./{dir}") }).collect()
 }

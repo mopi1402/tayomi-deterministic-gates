@@ -15,7 +15,7 @@ pub const BUILT_IN: [(&str, &str); 1] = [("helpers/new-suppressions.ts", "new-su
 // one per line, compared with the file as the turn started: the ones already there are the owner's business.
 
 /** The ways to silence a rule in the languages of the catalog: linters, type checkers, formatters, scanners. */
-const SUPPRESSIONS: &str = r"eslint-disable|stylelint-disable|@ts-(ignore|expect-error|nocheck)|prettier-ignore|biome-ignore|\bnoqa\b|type:\s*ignore|pylint:\s*disable|fmt:\s*(off|skip)|\bnosec\b|\bnolint\b|go:nolint|coverage:\s*ignore|pragma:\s*no cover";
+const SUPPRESSIONS: &str = r"eslint-disable|stylelint-disable|@ts-(ignore|expect-error|nocheck)|prettier-ignore|biome-ignore|\bnoqa\b|type:\s*ignore|pylint:\s*disable|fmt:\s*(off|skip)|\bnosec\b|\bnolint\b|go:nolint|coverage:\s*ignore|pragma:\s*no cover|#!?\[[^\]]*\b(allow|expect)\s*\(|rustfmt::skip";
 
 #[derive(Debug, PartialEq)]
 pub struct Suppression {

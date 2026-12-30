@@ -25,11 +25,7 @@ fn fails_a_watch_that_never_opens_a_cycle_for_its_sync_file_and_says_to_give_it_
     // A sync file the watch does not look at, as a tsconfig Angular 21 does not rebuild for.
     let repo = watched_with(&agent, gate_with(&["watch.mjs"], json!({ "sync": "other.sync" })));
     write_file(&repo, "other.sync", "");
-    assert_fails_a_clean_turn(
-        &agent,
-        &repo,
-        r"opens no cycle when the date of its watch\.sync, other\.sync, changes",
-    );
+    assert_fails_a_clean_turn(&agent, &repo, r"opens no cycle when the date of its watch\.sync, other\.sync, changes");
 }
 
 // The idle delay is shortened through the environment, which every watch started meanwhile reads: one at a time.

@@ -24,13 +24,8 @@ fn git_as(repo: &str, args: &[&str]) -> String {
 
 /// True when git, run with the identity of the tests, fails: what assert.throws sees.
 fn git_as_fails(repo: &str, args: &[&str]) -> bool {
-    let ran = Command::new("git")
-        .args(AS)
-        .args(args)
-        .current_dir(repo)
-        .stdin(Stdio::null())
-        .output()
-        .expect("git runs");
+    let ran =
+        Command::new("git").args(AS).args(args).current_dir(repo).stdin(Stdio::null()).output().expect("git runs");
     !ran.status.success()
 }
 

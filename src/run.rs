@@ -61,13 +61,16 @@ fn own_folder(program: &std::path::Path) -> Option<&std::path::Path> {
 
 /** The folder of the engine, which holds its helpers: said by the environment, or found above this program. */
 fn engine_dir() -> String {
-    if let Ok(dir) = std::env::var("GATES_ENGINE_DIR") {
-        if !dir.is_empty() {
-            return dir;
-        }
+    if let Ok(dir) = std::env::var("GATES_ENGINE_DIR")
+        && !dir.is_empty()
+    {
+        return dir;
     }
     let program = std::env::current_exe().and_then(|program| program.canonicalize()).unwrap_or_default();
-    own_folder(&program).or(program.parent()).map(|dir| dir.to_string_lossy().into_owned()).unwrap_or_else(|| ".".into())
+    own_folder(&program)
+        .or(program.parent())
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_else(|| ".".into())
 }
 
 /**
@@ -195,7 +198,9 @@ fn package_script(home: &str, name: &str) -> Res<Option<String>> {
 pub fn program() -> Res<String> {
     match crate::watch::SUPERVISOR.get() {
         Some(program) => Ok(program.to_string_lossy().into_owned()),
-        None => std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string()),
+        None => {
+            std::env::current_exe().map(|path| path.to_string_lossy().into_owned()).map_err(|error| error.to_string())
+        }
     }
 }
 
@@ -221,11 +226,21 @@ pub fn command_of(root: &str, name: &str, dir: &str) -> Res<Command> {
     }
     if let Some(interpreter) = interpreter_of(root, dir, name) {
         let missing = format!("{interpreter} is not installed, and {name} needs it.");
-        return Ok(Command { file: interpreter, args: vec![resolve(&[root, name])], missing, needs_helper_node: false });
+        return Ok(Command {
+            file: interpreter,
+            args: vec![resolve(&[root, name])],
+            missing,
+            needs_helper_node: false,
+        });
     }
     for home in homes(root, dir) {
         if let Some(script) = package_script(home, name)? {
-            return Ok(Command { file: repo_node(root, dir), args: vec![script], missing: String::new(), needs_helper_node: false });
+            return Ok(Command {
+                file: repo_node(root, dir),
+                args: vec![script],
+                missing: String::new(),
+                needs_helper_node: false,
+            });
         }
     }
     if name.contains('/') {
@@ -242,8 +257,11 @@ pub fn command_of(root: &str, name: &str, dir: &str) -> Res<Command> {
 
 // A program by its path, or by its name on the PATH, where the system would execute it.
 fn located(file: &str, path: &str) -> Option<String> {
-    let candidates: Vec<String> =
-        if file.starts_with('/') { vec![file.to_string()] } else { path.split(':').map(|dir| join(&[dir, file])).collect() };
+    let candidates: Vec<String> = if file.starts_with('/') {
+        vec![file.to_string()]
+    } else {
+        path.split(':').map(|dir| join(&[dir, file])).collect()
+    };
     candidates.into_iter().find(|candidate| {
         CString::new(candidate.as_str()).is_ok_and(|path| unsafe { libc::access(path.as_ptr(), libc::X_OK) } == 0)
     })
@@ -353,16 +371,22 @@ pub fn files_of(gate: &Gate, changed: &[String]) -> Vec<String> {
  * a file the turn changed, where the agent may have written it; then when the first group of the key, its place, is
  * the one of such a line, that problem changed where it is.
  */
-pub fn new_lines(before: &str, after: &str, ignore: Option<&str>, key: Option<&str>, changed: &[String]) -> Vec<String> {
+pub fn new_lines(
+    before: &str,
+    after: &str,
+    ignore: Option<&str>,
+    key: Option<&str>,
+    changed: &[String],
+) -> Vec<String> {
     let ignored = ignore.and_then(|pattern| regex(pattern).ok());
     let keyed = key.and_then(|pattern| regex(pattern).ok());
     let lines = |text: &str| -> Vec<String> {
         text.split('\n').map(trim).filter(|line| !line.is_empty()).map(str::to_string).collect()
     };
     let found = |line: &str| keyed.as_ref().and_then(|keyed| keyed.find(line));
-    let key_of = |line: &str| found(line).map(|found| line[found.range()].to_string()).unwrap_or_else(|| line.to_string());
-    let place_of =
-        |line: &str| found(line).and_then(|found| found.group(1)).map(|place| line[place].to_string());
+    let key_of =
+        |line: &str| found(line).map(|found| line[found.range()].to_string()).unwrap_or_else(|| line.to_string());
+    let place_of = |line: &str| found(line).and_then(|found| found.group(1)).map(|place| line[place].to_string());
     let written = |line: &str| {
         let file = found(line).and_then(|found| found.named_group("file")).map(|file| line[file].to_string());
         changed.contains(&file.unwrap_or_default())
@@ -384,7 +408,9 @@ pub fn new_lines(before: &str, after: &str, ignore: Option<&str>, key: Option<&s
     };
     let fresh: Vec<String> = now
         .into_iter()
-        .filter(|line| !old_keys.contains(&key_of(line)) && !ignored.as_ref().is_some_and(|ignored| test(ignored, line)))
+        .filter(|line| {
+            !old_keys.contains(&key_of(line)) && !ignored.as_ref().is_some_and(|ignored| test(ignored, line))
+        })
         .collect();
     let elsewhere: Vec<String> = fresh
         .into_iter()
@@ -469,7 +495,8 @@ fn execute(root: &str, gate: &Gate, timeout_seconds: f64, args: &[String], cwd: 
         Ok(child) => child,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return cannot_start(command.missing),
         Err(error) => {
-            let code = if error.kind() == std::io::ErrorKind::PermissionDenied { "EACCES".into() } else { error.to_string() };
+            let code =
+                if error.kind() == std::io::ErrorKind::PermissionDenied { "EACCES".into() } else { error.to_string() };
             return Executed {
                 ok: false,
                 output: format!("exit code {code}, no output"),
@@ -523,7 +550,9 @@ fn execute(root: &str, gate: &Gate, timeout_seconds: f64, args: &[String], cwd: 
     let error = too_much || code != Some(0);
     let said = format!("{}{}", String::from_utf8_lossy(&printed[0]), String::from_utf8_lossy(&printed[1]));
     let output = if too_much {
-        format!("Printed more than {MAX_OUTPUT_MB} MB: too much for the end of a turn. Make it quieter, or move it to CI.")
+        format!(
+            "Printed more than {MAX_OUTPUT_MB} MB: too much for the end of a turn. Make it quieter, or move it to CI."
+        )
     } else if error && killed {
         out_of_time(timeout_seconds)
     } else {
@@ -637,7 +666,8 @@ fn ran_in(
 ) -> Outcome {
     let executed = execute(root, gate, timeout_seconds, &arguments_of(gate, files, turn, dirs), cwd);
     let Executed { ok, output, ms, timed_out, cannot_start, exit_code } = executed;
-    let ran = Outcome { name: gate.name.clone(), ms, report: ok.then(|| output.clone()), ok, output, ..Outcome::default() };
+    let ran =
+        Outcome { name: gate.name.clone(), ms, report: ok.then(|| output.clone()), ok, output, ..Outcome::default() };
     if timed_out {
         return Outcome { timed_out, ..ran };
     }
@@ -750,11 +780,18 @@ pub fn check_each(root: &str, gate: &Gate, projects: &[Project], turn: &str, sha
  * start. Without that report, nothing counts but the exit code. With a report of code HEAD has left since, elsewhere,
  * only the lines that name a file the turn changed count: the others came with the code HEAD moved to.
  */
-pub fn added_lines(gate: &Gate, output: &str, baseline: Option<&str>, changed: &[String], elsewhere: bool) -> (bool, String) {
+pub fn added_lines(
+    gate: &Gate,
+    output: &str,
+    baseline: Option<&str>,
+    changed: &[String],
+    elsewhere: bool,
+) -> (bool, String) {
     let Some(baseline) = baseline else { return (true, String::new()) };
-    let added: Vec<String> = new_lines(baseline, output, gate.ignore_lines.as_deref(), gate.line_key.as_deref(), changed)
-        .into_iter()
-        .filter(|line| !elsewhere || changed.contains(&file_of(gate, line).unwrap_or_default()))
-        .collect();
+    let added: Vec<String> =
+        new_lines(baseline, output, gate.ignore_lines.as_deref(), gate.line_key.as_deref(), changed)
+            .into_iter()
+            .filter(|line| !elsewhere || changed.contains(&file_of(gate, line).unwrap_or_default()))
+            .collect();
     (added.is_empty(), added.join("\n"))
 }

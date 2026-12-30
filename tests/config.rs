@@ -140,7 +140,7 @@ fn keeps_the_optional_fields_it_is_given() {
         &lint(),
         json!({ "name": "dead", "compare": "turn-start", "ignoreLines": "\\(\\d+\\)$", "timeoutSeconds": 10 }),
     );
-    assert_gates(&parse_gates(Some(&file(&[dead.clone()])), None).expect("gates"), &[dead]);
+    assert_gates(&parse_gates(Some(&file(std::slice::from_ref(&dead))), None).expect("gates"), &[dead]);
 }
 
 // "refuses an unknown severity or field, and a file with another shape"
@@ -187,7 +187,7 @@ fn keeps_the_file_that_marks_a_project_for_a_gate_that_runs_in_each() {
     let _serial = serial();
     let vet = with(&lint(), json!({ "name": "vet", "each": "go.mod" }));
     assert_gates(
-        &parse_gates(Some(&file(&[vet.clone()])), None).expect("gates"),
+        &parse_gates(Some(&file(std::slice::from_ref(&vet))), None).expect("gates"),
         &[with(&vet, json!({ "timeoutSeconds": 45 }))],
     );
 }
@@ -196,7 +196,8 @@ fn keeps_the_file_that_marks_a_project_for_a_gate_that_runs_in_each() {
 #[test]
 fn refuses_a_marker_that_is_not_the_name_of_a_file() {
     let _serial = serial();
-    for wrong in [json!(""), json!("api/go.mod"), json!("api\\go.mod"), json!("."), json!(".."), json!(1), json!(["go.mod"])]
+    for wrong in
+        [json!(""), json!("api/go.mod"), json!("api\\go.mod"), json!("."), json!(".."), json!(1), json!(["go.mod"])]
     {
         throws_as(
             parse_gates(Some(&file(&[with(&lint(), json!({ "each": wrong }))])), None),
@@ -249,10 +250,7 @@ fn refuses_a_compared_gate_and_a_watch_given_the_folders_of_the_turn() {
         "sync": "a.ts",
     });
     throws_as(
-        parse_gates(
-            Some(&file(&[with(&lint(), json!({ "run": ["knip", "{dirs}"], "compare": "turn-start" }))])),
-            None,
-        ),
+        parse_gates(Some(&file(&[with(&lint(), json!({ "run": ["knip", "{dirs}"], "compare": "turn-start" }))])), None),
         r"a compared gate reads the whole project: it takes no \{dirs\}",
     );
     throws_as(
@@ -272,7 +270,8 @@ fn refused_next_to_lint(gate: Value) -> Option<(String, String)> {
 #[test]
 fn names_a_gate_it_refuses_for_its_marker_and_still_reads_the_others() {
     let _serial = serial();
-    let refused = refused_next_to_lint(with(&lint(), json!({ "name": "vet", "each": "go.mod", "compare": "turn-start" })));
+    let refused =
+        refused_next_to_lint(with(&lint(), json!({ "name": "vet", "each": "go.mod", "compare": "turn-start" })));
     let why = refused.as_ref().map(|(_, why)| why.as_str()).unwrap_or("");
     assert!(matches(why, r"it takes no each$", ""), "why: {why}");
     assert_eq!(refused.as_ref().map(|(name, _)| name.as_str()), Some("vet"));
@@ -332,12 +331,13 @@ fn takes_the_time_of_the_check_from_the_local_file_over_the_shared_one() {
 #[test]
 fn names_every_pass_only_when_asked_with_the_local_file_over_the_shared_one() {
     let _serial = serial();
-    assert_eq!(read_gates(Some(&file(&[lint()])), None).expect("gates").show_all_passes, false);
+    assert!(!read_gates(Some(&file(&[lint()])), None).expect("gates").show_all_passes);
     let shared = json!({ "gates": [lint()], "showAllPasses": true }).to_string();
-    assert_eq!(read_gates(Some(&shared), None).expect("gates").show_all_passes, true);
-    assert_eq!(
-        read_gates(Some(&shared), Some(&json!({ "showAllPasses": false }).to_string())).expect("gates").show_all_passes,
-        false
+    assert!(read_gates(Some(&shared), None).expect("gates").show_all_passes);
+    assert!(
+        !read_gates(Some(&shared), Some(&json!({ "showAllPasses": false }).to_string()))
+            .expect("gates")
+            .show_all_passes
     );
     throws_as(
         read_gates(Some(&file(&[lint()])), Some(&json!({ "showAllPasses": "yes" }).to_string())),
@@ -471,9 +471,15 @@ fn reads_the_prompts_of_the_whole_check_each_key_of_the_local_file_over_the_shar
     let local = json!({ "prompts": { "sendBack": { "replace": "Stop." } } }).to_string();
     let prompts = read_gates(Some(&shared), Some(&local)).expect("gates").prompts;
     assert_eq!(prompts.send_back.map(|prompt| (prompt.text, prompt.replace)), Some(("Stop.".to_string(), true)));
-    assert_eq!(prompts.missing_tools.map(|prompt| (prompt.text, prompt.replace)), Some(("Use pnpm.".to_string(), false)));
+    assert_eq!(
+        prompts.missing_tools.map(|prompt| (prompt.text, prompt.replace)),
+        Some(("Use pnpm.".to_string(), false))
+    );
     assert!(prompts.broken_gate.is_none());
-    throws_as(read_gates(Some(&json!({ "prompts": { "conduct": "x" } }).to_string()), None), r#"prompts holds "sendBack""#);
+    throws_as(
+        read_gates(Some(&json!({ "prompts": { "conduct": "x" } }).to_string()), None),
+        r#"prompts holds "sendBack""#,
+    );
     throws_as(
         read_gates(Some(&json!({ "prompts": { "sendBack": 1 } }).to_string()), None),
         r"prompts.sendBack is a text to add",

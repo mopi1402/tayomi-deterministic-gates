@@ -1,8 +1,8 @@
 use crate::check::{CheckedTurn, check_turn, start_session, start_turn};
 use crate::config::{configured_root, gates_of, read_gates_files};
 use crate::js::{Res, cwd, parse_json};
-use crate::run::engine_version;
 use crate::report::{broken, failures, summary, tools_missing, tools_to_install};
+use crate::run::engine_version;
 use crate::send_back::{Judged, judge, waives_of};
 use crate::turn_state::{
     TurnState, forget_conduct, forget_told, forget_turn, read_turn, tell_conduct_once, tell_once, turn_root, write_turn,
@@ -149,7 +149,8 @@ fn stop_hook(session: &str, cwd: &str, retry: bool, message: &str) -> Option<Val
             .map(|gate| gate.name.clone())
             .chain(config.refused.iter().map(|(name, _)| name.clone()))
             .collect();
-        let judged = judge(&checked.outcomes, &waives_of(message), names, config.max_send_backs, turn.send_backs.clone());
+        let judged =
+            judge(&checked.outcomes, &waives_of(message), names, config.max_send_backs, turn.send_backs.clone());
         write_turn(session, &root, &TurnState { send_backs: Some(judged.state.clone()), ..turn })?;
         let brief = judged.send_back && !tell_conduct_once(session, &root)?;
         Ok(stop_output(&checked, &judged, brief))
@@ -188,7 +189,12 @@ pub fn handle_hook(event: &str, text: &str) -> Res<Option<Value>> {
     Ok(if event == "turn-start" {
         prompt_hook(&session, &cwd)
     } else {
-        stop_hook(&session, &cwd, input.stop_hook_active.unwrap_or(false), &input.last_assistant_message.unwrap_or_default())
+        stop_hook(
+            &session,
+            &cwd,
+            input.stop_hook_active.unwrap_or(false),
+            &input.last_assistant_message.unwrap_or_default(),
+        )
     })
 }
 

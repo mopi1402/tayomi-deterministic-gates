@@ -211,10 +211,8 @@ pub fn read_turn(session: &str, root: &str) -> Option<TurnState> {
 pub fn write_turn(session: &str, root: &str, turn: &TurnState) -> Result<(), String> {
     let mut state = read_session(session);
     let turns = state.remove("turns").and_then(|turns| turns.as_object().cloned()).unwrap_or_default();
-    let mut kept: Record = turns
-        .into_iter()
-        .filter(|(_, kept)| kept.get("checked").and_then(Value::as_bool) == Some(false))
-        .collect();
+    let mut kept: Record =
+        turns.into_iter().filter(|(_, kept)| kept.get("checked").and_then(Value::as_bool) == Some(false)).collect();
     kept.insert(root.to_string(), turn_value(turn));
     state.insert("current".into(), json!(root));
     state.insert("turns".into(), Value::Object(kept));

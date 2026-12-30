@@ -14,7 +14,7 @@ The engine works with any agent that speaks the hook protocol Claude Code and Co
 
 - macOS or Linux, on arm64 or on x64. There is no build for Windows.
 - git.
-- Node 24.2 or later, for some gates of the TypeScript and Angular catalogs. A Go or a Python repo needs no Node.
+- Node 24.2 or later, for some gates of the TypeScript, Angular and Rust catalogs. A Go or a Python repo needs no Node.
 - The tool of each gate you configure, such as `go` or `eslint`.
 
 [docs/requirements.md](docs/requirements.md) gives what each environment needs, an agent, a CI or a git hook, with examples per technology.

@@ -38,15 +38,17 @@ fn main() {
     let words = args.get(1..).unwrap_or_default();
     let event = words.first().map(String::as_str).unwrap_or_default();
     // Started for an agent by a link another version of the plugin left: the plugin in use answers, not this one.
-    if matches!(command, "hook" | "display") {
-        if let Some(launcher) = run::launcher_of_another_plugin() {
-            use std::os::unix::process::CommandExt;
-            let _ = std::process::Command::new("sh").arg(launcher).args(&args).exec();
-        }
+    if matches!(command, "hook" | "display")
+        && let Some(launcher) = run::launcher_of_another_plugin()
+    {
+        use std::os::unix::process::CommandExt;
+        let _ = std::process::Command::new("sh").arg(launcher).args(&args).exec();
     }
     let code = if command == "supervise" {
         watch::supervise(words)
-    } else if let Some(code) = (command == "helper").then(|| helpers::run(event, words.get(1..).unwrap_or_default())).flatten() {
+    } else if let Some(code) =
+        (command == "helper").then(|| helpers::run(event, words.get(1..).unwrap_or_default())).flatten()
+    {
         code
     } else if command == "display" {
         if let Some(output) = hook::display_of(&read_stdin()) {

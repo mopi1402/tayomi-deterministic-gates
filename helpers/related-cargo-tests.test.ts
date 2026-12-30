@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { relatedCargoTests } from "./related-cargo-tests.ts";
+import { tempRepo, writeFiles } from "./testing.ts";
+
+let repo = "";
+
+function write(files: Record<string, string>) {
+  writeFiles(repo, { "Cargo.toml": '[package]\nname = "my-tool"\n', ...files });
+}
+
+// The targets and the unit tests to run, without the files no test reaches.
+function related(changed: string[]) {
+  const { targets, units } = relatedCargoTests(repo, changed);
+  return { targets, units };
+}
+
+beforeEach(() => {
+  repo = tempRepo();
+});
+
+afterEach(() => {
+  rmSync(repo, { recursive: true, force: true });
+});
+
+describe("relatedCargoTests", () => {
+  test("finds the test targets that use the module of a changed file, in one use or in a list of them", () => {
+    write({
+      "src/parse.rs": "",
+      "src/print.rs": "",
+      "tests/reads.rs": "use my_tool::parse::read;",
+      "tests/both.rs": "use my_tool::{print::show, parse::{read, Tree}};",
+      "tests/shows.rs": "use my_tool::print::show;",
+      "tests/parser.rs": "use my_tool::parser::other;",
+    });
+    assert.deepEqual(related(["src/parse.rs"]), { targets: ["both", "reads"], units: [] });
+  });
+
+  test("counts a target named after the module, alone or before an underscore, whatever it uses", () => {
+    write({
+      "src/watch.rs": "",
+      "tests/watch.rs": "",
+      "tests/watch_delays.rs": "",
+      "tests/watcher.rs": "",
+    });
+    assert.deepEqual(related(["src/watch.rs"]), { targets: ["watch", "watch_delays"], units: [] });
+  });
+
+  test("does not count a target for the module its name starts with when it is a module itself", () => {
+    write({
+      "src/report.rs": "",
+      "src/report_cache.rs": "",
+      "tests/report.rs": "",
+      "tests/report_cache.rs": "",
+    });
+    assert.deepEqual(related(["src/report.rs"]), { targets: ["report"], units: [] });
+  });
+
+  test("counts a changed test target itself, and the targets that declare a changed shared module", () => {
+    write({
+      "tests/common/mod.rs": "use my_tool::parse::read;",
+      "tests/one.rs": "mod common;",
+      "tests/two.rs": "",
+      "tests/three/main.rs": "mod common;",
+    });
+    assert.deepEqual(related(["tests/two.rs"]), { targets: ["two"], units: [] });
+    assert.deepEqual(related(["tests/common/mod.rs"]), { targets: ["one", "three"], units: [] });
+  });
+
+  test("does not relate a target to the modules its shared module uses", () => {
+    write({
+      "src/parse.rs": "",
+      "tests/common/mod.rs": "use my_tool::parse::read;",
+      "tests/one.rs": "mod common;",
+    });
+    assert.deepEqual(related(["src/parse.rs"]), { targets: [], units: [] });
+  });
+
+  test("takes a file of a module folder as its top module, and the root of the library as every target", () => {
+    write({
+      "src/lib.rs": "",
+      "src/parse/mod.rs": "",
+      "src/parse/tree.rs": "",
+      "tests/reads.rs": "use my_tool::parse::read;",
+      "tests/other.rs": "",
+    });
+    assert.deepEqual(relatedCargoTests(repo, ["src/parse/tree.rs"]).targets, ["reads"]);
+    assert.deepEqual(relatedCargoTests(repo, ["src/lib.rs"]).targets, ["other", "reads"]);
+  });
+
+  test("relates the program itself to the targets that start it", () => {
+    write({
+      "src/main.rs": "",
+      "tests/cli.rs": 'let program = env!("CARGO_BIN_EXE_my-tool");',
+      "tests/other.rs": "",
+    });
+    assert.deepEqual(relatedCargoTests(repo, ["src/main.rs"]).targets, ["cli"]);
+  });
+
+  test("names the unit tests a changed file holds by the path of its module", () => {
+    write({
+      "src/parse/tree.rs": "#[cfg(test)]\nmod tests {}",
+      "src/parse/mod.rs": "#[cfg(test)]\nmod tests {}",
+      "src/print.rs": "fn show() {}",
+    });
+    assert.deepEqual(related(["src/parse/tree.rs", "src/parse/mod.rs", "src/print.rs"]), {
+      targets: [],
+      units: ["parse::", "parse::tree::"],
+    });
+  });
+
+  test("reads the name the library gives itself, where it has one", () => {
+    writeFiles(repo, {
+      "Cargo.toml": '[package]\nname = "my-tool"\n\n[lib]\nname = "tool"\n',
+      "src/parse.rs": "",
+      "tests/reads.rs": "use tool::parse::read;",
+    });
+    assert.deepEqual(relatedCargoTests(repo, ["src/parse.rs"]).targets, ["reads"]);
+  });
+
+  test("says which changed files no test reaches", () => {
+    write({
+      "src/parse.rs": "",
+      "src/print.rs": "",
+      "tests/reads.rs": "use my_tool::parse::read;",
+    });
+    assert.deepEqual(relatedCargoTests(repo, ["src/parse.rs", "src/print.rs", "build.rs"]).untested, ["src/print.rs"]);
+  });
+});

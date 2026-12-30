@@ -207,7 +207,12 @@ pub fn commits_past(root: &str, tips: &[String], known: &[String]) -> Res<Vec<Co
 
 // A file as a commit holds it, read alone: for the name the batch below cannot take.
 fn file_at(root: &str, commit: &str, file: &str) -> Option<String> {
-    let shown = Command::new("git").args(["show", &format!("{commit}:{file}")]).current_dir(root).stdin(Stdio::null()).output().ok()?;
+    let shown = Command::new("git")
+        .args(["show", &format!("{commit}:{file}")])
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
     shown.status.success().then(|| String::from_utf8_lossy(&shown.stdout).into_owned())
 }
 
@@ -242,15 +247,26 @@ pub fn files_as(root: &str, commit: &str, files: &[String]) -> Res<Vec<Option<St
         let printed = output.stdout;
         let mut at = 0;
         for file in batched {
-            let end = printed[at.min(printed.len())..].iter().position(|byte| *byte == b'\n').map_or(printed.len(), |found| at + found);
+            let end = printed[at.min(printed.len())..]
+                .iter()
+                .position(|byte| *byte == b'\n')
+                .map_or(printed.len(), |found| at + found);
             let line = String::from_utf8_lossy(&printed[at.min(end)..end]).into_owned();
             at = end + 1;
             // `<hash> <type> <size>`: any other line says the file is missing.
             let words: Vec<&str> = line.split(' ').collect();
-            let hash = words.first().is_some_and(|hash| !hash.is_empty() && hash.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
-            let kind = words.get(1).filter(|kind| !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'));
+            let hash = words.first().is_some_and(|hash| {
+                !hash.is_empty() && hash.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            });
+            let kind = words.get(1).filter(|kind| {
+                !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            });
             let size = words.get(2).filter(|size| !size.is_empty() && size.bytes().all(|byte| byte.is_ascii_digit()));
-            let (true, 3, Some(kind), Some(size)) = (hash, words.len(), kind, size.and_then(|size| size.parse::<usize>().ok())) else { continue };
+            let (true, 3, Some(kind), Some(size)) =
+                (hash, words.len(), kind, size.and_then(|size| size.parse::<usize>().ok()))
+            else {
+                continue;
+            };
             if *kind == "blob" {
                 let until = (at + size).min(printed.len());
                 read.insert(file.clone(), String::from_utf8_lossy(&printed[at.min(until)..until]).into_owned());
@@ -258,5 +274,8 @@ pub fn files_as(root: &str, commit: &str, files: &[String]) -> Res<Vec<Option<St
             at += size + 1;
         }
     }
-    Ok(files.iter().map(|file| if file.contains('\n') { file_at(root, commit, file) } else { read.get(file).cloned() }).collect())
+    Ok(files
+        .iter()
+        .map(|file| if file.contains('\n') { file_at(root, commit, file) } else { read.get(file).cloned() })
+        .collect())
 }

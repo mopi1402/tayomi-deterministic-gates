@@ -245,8 +245,7 @@ fn keeps_as_old_a_line_of_a_new_key_that_says_the_same_as_a_line_of_the_turn_sta
 fn keeps_as_old_a_line_of_a_new_key_whose_place_the_first_group_of_the_key_lost_a_line_one_for_one() {
     let _serial = serial();
     const PLACE: &str = "^(.+?: TS\\d+) at [^\\t]*";
-    let before =
-        "src/a.ts: TS1 at `let x = a;`\tType '{ a: 1; b: 2; }'\nsrc/b.ts: TS2 at `for (v of b)`\tNot iterable";
+    let before = "src/a.ts: TS1 at `let x = a;`\tType '{ a: 1; b: 2; }'\nsrc/b.ts: TS2 at `for (v of b)`\tNot iterable";
     let after = [
         "src/a.ts: TS1 at `let y = a;`\tType '{ b: 2; a: 1; }'",
         "src/a.ts: TS1 at `let z = b;`\tType 'B'",
@@ -281,7 +280,7 @@ fn runs_a_python_script_of_the_repo() {
     write_file(&root.path, "check.py", "import sys\nprint(\"bad: \" + sys.argv[1])\nsys.exit(1)\n");
     let python = lint_running(&["check.py", "{files}"]);
     let outcome = check(&root.path, &python, &texts(&["a.py"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert_eq!(outcome.output, "bad: a.py");
 }
 
@@ -292,7 +291,7 @@ fn runs_a_program_of_the_path() {
     let root = root();
     let git = lint_running(&["git", "--version"]);
     let outcome = check(&root.path, &git, &texts(&["a.go"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, true);
+    assert!(outcome.ok);
     assert!(matches(&outcome.output, "^git version", ""), "{}", outcome.output);
 }
 
@@ -304,7 +303,7 @@ fn strips_the_colours_a_tool_prints_despite_no_color_and_the_root_from_the_paths
     let coloured = format!("\x1b[31m{}\x1b[0m: bad\n", join(&root.path, "src/a.ts"));
     root.tool(&format!("process.stdout.write({}); process.exit(1)", json!(coloured)));
     let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &texts(&["a.ts"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert_eq!(outcome.output, format!("{}: bad", "src/a.ts"));
 }
 
@@ -315,11 +314,14 @@ fn runs_a_package_and_a_script_of_the_repo_on_the_node_the_repo_pins_and_its_too
     let root = root();
     // A repo may pin its Node as a package, which npx finds first: here one that says it was used.
     let node = join(&root.path, "node_modules/.bin/node");
-    write_file(&root.path, "node_modules/.bin/node", &format!("#!/bin/sh\nPINNED=yes exec \"{}\" \"$@\"\n", exec_path()));
+    write_file(
+        &root.path,
+        "node_modules/.bin/node",
+        &format!("#!/bin/sh\nPINNED=yes exec \"{}\" \"$@\"\n", exec_path()),
+    );
     std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).expect("an executable");
     write_file(&root.path, "node_modules/say/package.json", &json!({ "bin": "say.mjs" }).to_string());
-    let says =
-        "import { delimiter } from \"node:path\"; console.log(process.env.PINNED, process.env.PATH.split(delimiter)[0])";
+    let says = "import { delimiter } from \"node:path\"; console.log(process.env.PINNED, process.env.PATH.split(delimiter)[0])";
     write_file(&root.path, "node_modules/say/say.mjs", says);
     root.tool(says);
     let bin = "node_modules/.bin";
@@ -336,8 +338,8 @@ fn fails_when_its_command_is_not_installed_instead_of_breaking_the_whole_check()
     let root = root();
     let missing = lint_running(&["no-such-tool", "{files}"]);
     let outcome = check(&root.path, &missing, &texts(&["a.ts"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
-    assert_eq!(outcome.broken, true);
+    assert!(!outcome.ok);
+    assert!(outcome.broken);
     assert!(matches(&outcome.output, "no-such-tool is not installed", ""), "{}", outcome.output);
 }
 
@@ -349,11 +351,11 @@ fn broke_rather_than_found_a_problem_when_it_exits_with_a_code_the_gate_names_as
     let files = texts(&["a.ts"]);
     root.tool("console.log(\"Cannot find module\"); process.exit(2)");
     let lint = Gate { broken_exit_codes: Some(vec![2]), ..lint_running(&["tool.mjs"]) };
-    assert_eq!(check(&root.path, &lint, &files, "abc", None, false, &[]).broken, true);
+    assert!(check(&root.path, &lint, &files, "abc", None, false, &[]).broken);
     root.tool("console.log(\"a.ts: no-console\"); process.exit(1)");
-    assert_eq!(check(&root.path, &lint, &files, "abc", None, false, &[]).broken, false);
+    assert!(!check(&root.path, &lint, &files, "abc", None, false, &[]).broken);
     root.tool("console.log(\"Cannot find module\"); process.exit(2)");
-    assert_eq!(check(&root.path, &lint_running(&["tool.mjs"]), &files, "abc", None, false, &[]).broken, false);
+    assert!(!check(&root.path, &lint_running(&["tool.mjs"]), &files, "abc", None, false, &[]).broken);
 }
 
 // "says the exit code of a gate that fails without a word, instead of an empty report"
@@ -363,7 +365,7 @@ fn says_the_exit_code_of_a_gate_that_fails_without_a_word_instead_of_an_empty_re
     let root = root();
     root.tool("process.exit(3)");
     let outcome = check(&root.path, &lint_running(&["tool.mjs"]), &texts(&["a.ts"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert_eq!(outcome.output, "exit code 3, no output");
 }
 
@@ -374,7 +376,7 @@ fn fails_on_a_report_too_long_to_read_and_says_so_instead_of_a_timeout() {
     let root = root();
     root.tool("process.stdout.write(\"x\".repeat(17 * 1024 * 1024))");
     let outcome = check(&root.path, &compared(), &[], "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert!(matches(&outcome.output, "more than 16 MB", ""), "{}", outcome.output);
 }
 
@@ -385,10 +387,10 @@ fn fails_on_the_lines_the_turn_added_only_and_keeps_the_whole_report() {
     let root = root();
     root.tool("console.log(\"old\\nfresh\")");
     let outcome = check(&root.path, &compared(), &[], "abc", Some("old"), false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert_eq!(outcome.output, "fresh");
     assert_eq!(outcome.report.as_deref(), Some("old\nfresh"));
-    assert_eq!(outcome.broken, false);
+    assert!(!outcome.broken);
 }
 
 // "fails when the command breaks, even with the output it printed as the turn started"
@@ -398,10 +400,10 @@ fn fails_when_the_command_breaks_even_with_the_output_it_printed_as_the_turn_sta
     let root = root();
     root.tool("console.log(\"boom\"); process.exit(2)");
     let outcome = check(&root.path, &compared(), &[], "abc", Some("boom"), false, &[]);
-    assert_eq!(outcome.ok, false);
+    assert!(!outcome.ok);
     assert_eq!(outcome.output, "boom");
     assert_eq!(outcome.report, None);
-    assert_eq!(outcome.broken, true);
+    assert!(outcome.broken);
 }
 
 // "neither passes nor fails when the command runs out of time, even if it did as the turn started"
@@ -413,9 +415,9 @@ fn neither_passes_nor_fails_when_the_command_runs_out_of_time_even_if_it_did_as_
     let slow = Gate { timeout_seconds: 0.2, ..compared() };
     let (_, baseline) = whole_project(&root.path, &slow, slow.timeout_seconds * 1000.0);
     let outcome = check(&root.path, &slow, &[], "abc", baseline.as_deref(), false, &[]);
-    assert_eq!(outcome.ok, false);
-    assert_eq!(outcome.timed_out, true);
-    assert_eq!(failed(&outcome), false);
+    assert!(!outcome.ok);
+    assert!(outcome.timed_out);
+    assert!(!failed(&outcome));
     assert!(matches(&outcome.output, r"Out of time after 0\.2 s, so not judged", ""), "{}", outcome.output);
 }
 
@@ -437,13 +439,13 @@ fn stops_every_process_the_command_started_when_it_runs_out_of_time_not_the_comm
     );
     let slow = Gate { compared: false, timeout_seconds: 1.0, ..compared() };
     let outcome = check(&root.path, &slow, &[], "abc", None, false, &[]);
-    assert_eq!(outcome.timed_out, true);
+    assert!(outcome.timed_out);
     let started: i32 = read(&join(&root.path, "started")).trim().parse().expect("the process the command started");
     let gone = gone_within(started, 2000);
     if alive(started) {
         unsafe { libc::kill(started, libc::SIGKILL) };
     }
-    assert_eq!(gone, true);
+    assert!(gone);
 }
 
 // "heads the list of a helper with its own line, unless the repo replaces the prompt of the gate"
@@ -451,6 +453,9 @@ fn stops_every_process_the_command_started_when_it_runs_out_of_time_not_the_comm
 fn heads_the_list_of_a_helper_with_its_own_line_unless_the_repo_replaces_the_prompt_of_the_gate() {
     let _serial = serial();
     // The environment of the TypeScript test is the answer it gives here: empty, then with GATES_PROMPT_REPLACED set.
-    assert_eq!(deterministic_gates::run::headed("New clones: factor out.", &["a ~ b"], false), "New clones: factor out.\na ~ b");
+    assert_eq!(
+        deterministic_gates::run::headed("New clones: factor out.", &["a ~ b"], false),
+        "New clones: factor out.\na ~ b"
+    );
     assert_eq!(deterministic_gates::run::headed("New clones: factor out.", &["a ~ b"], true), "a ~ b");
 }

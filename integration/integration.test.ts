@@ -12,7 +12,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
@@ -355,6 +355,78 @@ export class Hello {
       },
     ],
   },
+  rust: {
+    clean: {
+      "src/sum.rs": "/// Adds two integers, left to right.\npub fn sum(a: i32, b: i32) -> i32 {\n    a + b\n}\n",
+    },
+    faults: [
+      {
+        gate: "clippy",
+        what: "a return Clippy knows a simpler form of",
+        edits: { "src/sum.rs": "/// Adds two integers.\npub fn sum(a: i32, b: i32) -> i32 {\n    return a + b;\n}\n" },
+        says: /needless_return/,
+      },
+      {
+        gate: "format",
+        what: "a file rustfmt would rewrite",
+        edits: { "src/sum.rs": "/// Adds two integers.\npub fn sum(a:i32,b:i32)->i32{a+b}\n" },
+      },
+      {
+        gate: "related-tests",
+        what: "a change that breaks the test of its module",
+        edits: { "src/sum.rs": "/// Adds two integers.\npub fn sum(a: i32, b: i32) -> i32 {\n    a - b\n}\n" },
+        says: /adds_two_integers/,
+      },
+      {
+        gate: "related-tests",
+        what: "a new module no test reaches",
+        edits: {
+          "src/lib.rs": "pub mod double;\npub mod sum;\n",
+          "src/double.rs": "/// Twice an integer.\npub fn double(a: i32) -> i32 {\n    a * 2\n}\n",
+        },
+        says: /^No test reaches src\/double\.rs: write one that uses its module\.$/m,
+      },
+      {
+        gate: "no-new-crap",
+        what: "a function with six branches that no test runs",
+        edits: {
+          "src/sum.rs": [
+            "/// Adds two integers.",
+            "pub fn sum(a: i32, b: i32) -> i32 {",
+            "    a + b",
+            "}",
+            "",
+            "/// The grade of a score.",
+            "pub fn grade(score: i32) -> i32 {",
+            "    if score > 90 {",
+            "        5",
+            "    } else if score > 80 {",
+            "        4",
+            "    } else if score > 70 {",
+            "        3",
+            "    } else if score > 60 {",
+            "        2",
+            "    } else if score > 50 {",
+            "        1",
+            "    } else {",
+            "        0",
+            "    }",
+            "}",
+            "",
+          ].join("\n"),
+        },
+        says: /^src\/sum\.rs:7: grade: score 42, complexity 6, coverage 0%$/m,
+      },
+      {
+        gate: "no-new-suppressions",
+        what: "a Clippy rule silenced",
+        edits: {
+          "src/sum.rs":
+            "/// Adds two integers.\n#[allow(clippy::needless_return)]\npub fn sum(a: i32, b: i32) -> i32 {\n    return a + b;\n}\n",
+        },
+      },
+    ],
+  },
   python: {
     clean: {
       "greet.py": 'def greet(name: str) -> str:\n    """Greet someone by name."""\n    return f"Hello, {name}!"\n',
@@ -409,7 +481,9 @@ function sampleDir(technology: string): string {
 /** A tool of a gate comes from the sample's node_modules, or from the PATH. */
 function installed(technology: string, tool: string): boolean {
   if (existsSync(join(sampleDir(technology), "node_modules", tool))) return true;
-  return (process.env.PATH ?? "").split(delimiter).some((dir) => existsSync(join(dir, tool)));
+  // A command of Cargo is also found in the folder Cargo installs into, on the PATH or not.
+  const cargo = join(process.env.CARGO_HOME ?? join(homedir(), ".cargo"), "bin");
+  return [...(process.env.PATH ?? "").split(delimiter), cargo].some((dir) => existsSync(join(dir, tool)));
 }
 
 function missingTools(technology: string, entry: Entry): string[] {

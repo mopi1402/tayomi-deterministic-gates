@@ -83,8 +83,11 @@ fn nothing_checked(turn: &CheckedTurn, after: &str) -> Vec<String> {
     if turn.changed.is_empty() {
         return vec![format!("{}{after}", paint(PASS, LABEL)), format!("{} no file changed", paint(PASS, "✓"))];
     }
-    let files =
-        if turn.changed.len() == 1 { "1 changed file".to_string() } else { format!("{} changed files", turn.changed.len()) };
+    let files = if turn.changed.len() == 1 {
+        "1 changed file".to_string()
+    } else {
+        format!("{} changed files", turn.changed.len())
+    };
     let mut lines = vec![format!("{}  no gate looks at the {files}{after}", paint(PASS, LABEL))];
     if !turn.skipped.is_empty() {
         lines.push(skipped_line(&turn.skipped));
@@ -117,8 +120,10 @@ fn pass_lines(passed: &[&Outcome], show_all: bool) -> Vec<String> {
 }
 
 fn result_lines(turn: &CheckedTurn, after: &str, waived: &[(String, String)]) -> Vec<String> {
-    let slowest = |list: &mut Vec<&Outcome>| list.sort_by(|a, b| b.ms.partial_cmp(&a.ms).unwrap_or(std::cmp::Ordering::Equal));
-    let reason_of = |name: &str| waived.iter().rev().find(|(known, _)| known == name).map(|(_, reason)| reason.as_str());
+    let slowest =
+        |list: &mut Vec<&Outcome>| list.sort_by(|a, b| b.ms.partial_cmp(&a.ms).unwrap_or(std::cmp::Ordering::Equal));
+    let reason_of =
+        |name: &str| waived.iter().rev().find(|(known, _)| known == name).map(|(_, reason)| reason.as_str());
     let mut failing: Vec<&Outcome> = turn.outcomes.iter().filter(|outcome| failed(outcome)).collect();
     slowest(&mut failing);
     let red: Vec<&Outcome> = failing.iter().filter(|outcome| reason_of(&outcome.name).is_none()).copied().collect();
@@ -229,7 +234,8 @@ fn said_once(report: &str) -> String {
             None => (*line).to_string(),
         })
         .collect();
-    let counted: Vec<&String> = keyed.iter().zip(&lines).filter(|(key, line)| key.as_str() != **line).map(|(key, _)| key).collect();
+    let counted: Vec<&String> =
+        keyed.iter().zip(&lines).filter(|(key, line)| key.as_str() != **line).map(|(key, _)| key).collect();
     let times = |line: &String| -> Option<usize> {
         counted.contains(&line).then(|| keyed.iter().filter(|other| *other == line).count())
     };
@@ -266,7 +272,8 @@ fn shares(needs: &[f64], total: f64) -> Vec<f64> {
 
 /** What the owner sees when the gates of the repo miss tools on this machine, as the agent is asked to install them. */
 pub fn tools_missing(missing: &[String]) -> String {
-    let gates = if missing.len() == 1 { "1 gate is off".to_string() } else { format!("{} gates are off", missing.len()) };
+    let gates =
+        if missing.len() == 1 { "1 gate is off".to_string() } else { format!("{} gates are off", missing.len()) };
     let mut lines =
         vec![format!("{}  {gates}, a tool is missing: the agent is asked to install it", paint(FAIL, LABEL))];
     lines.extend(missing.iter().map(|tool| paint(DIM, &format!("- {tool}"))));
@@ -335,7 +342,9 @@ pub fn reports(turn: &CheckedTurn, outcomes: &[Outcome]) -> Vec<String> {
                 .said
                 .iter()
                 .enumerate()
-                .map(|(of, block)| under_folder(&Block { dir: block.dir.clone(), output: excerpt(&block.output, each[of]) }))
+                .map(|(of, block)| {
+                    under_folder(&Block { dir: block.dir.clone(), output: excerpt(&block.output, each[of]) })
+                })
                 .collect();
             if !all[at].unjudged.is_empty() {
                 report.push(not_judged(&all[at].unjudged));

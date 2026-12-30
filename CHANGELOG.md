@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A Rust catalog: `clippy`, `format`, `related-tests`, `no-new-crap` and `no-new-suppressions`
+- `no-new-suppressions` knows the `allow` and `expect` attributes of Rust, and `rustfmt::skip`
+
 ## 1.0.1
 
 ### Changed

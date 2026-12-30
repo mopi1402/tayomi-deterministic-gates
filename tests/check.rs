@@ -65,6 +65,19 @@ fn with(gate: &Value, fields: Value) -> Value {
     made
 }
 
+/// The gate these tests compare with the start of the turn: it runs `tool.mjs` on the TypeScript files.
+fn dead() -> Value {
+    json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })
+}
+
+/// A turn in a repo whose only gate is the compared one, with the given source as its tool.
+fn compared(tool: &str) -> Turn {
+    let t = turn();
+    write_file(&t.repo, "tool.mjs", tool);
+    t.gates(&[dead()]);
+    t
+}
+
 fn strings(list: &[&str]) -> Vec<String> {
     list.iter().map(|text| text.to_string()).collect()
 }
@@ -115,9 +128,7 @@ fn still_checks_from_the_last_commit_and_says_so() {
 #[test]
 fn says_which_compared_gates_had_no_report_to_compare_with_instead_of_a_silent_green() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("old problem")"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("old problem")"#);
     write_file(&t.repo, "a.ts", "1");
     let checked = check(&t);
     assert!(
@@ -209,13 +220,15 @@ fn runs_each_gate_on_every_file_of_the_repo_committed_or_not_whatever_the_turn_c
 #[test]
 fn counts_every_line_of_a_compared_gate_not_only_the_ones_a_turn_added() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("old problem")"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("old problem")"#);
     write_file(&t.repo, "a.ts", "1");
     let checked = all(&t, None);
     assert_eq!(
-        checked.outcomes.iter().map(|outcome| (outcome.name.as_str(), outcome.ok, outcome.output.as_str())).collect::<Vec<_>>(),
+        checked
+            .outcomes
+            .iter()
+            .map(|outcome| (outcome.name.as_str(), outcome.ok, outcome.output.as_str()))
+            .collect::<Vec<_>>(),
         vec![("dead", false, "old problem")],
     );
 }
@@ -332,9 +345,7 @@ fn refuses_a_commit_git_does_not_know() {
 // describe: the reports a check leaves for the next turn
 
 fn report_left(changed: &str, kept: bool) {
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("fine")"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("fine")"#);
     start(&t);
     if !changed.is_empty() {
         write_file(&t.repo, changed, "{}");
@@ -370,16 +381,15 @@ fn a_gate_that_did_not_run_keeps_none() {
 #[test]
 fn has_already_started_its_turn_the_send_backs_of_the_turn_before_are_gone() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"setTimeout(() => console.log("old"), 300)"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"setTimeout(() => console.log("old"), 300)"#);
     start(&t);
     check(&t);
     let checked = state(&t);
     assert!(checked.is_some());
     let checked = checked.expect("a turn");
     let sent_back = SendBacks { count: 2.0, waivers: Vec::new(), reports: Vec::new() };
-    write_turn(&t.session, &t.repo, &TurnState { send_backs: Some(sent_back), ..checked }).expect("the turn is written");
+    write_turn(&t.session, &t.repo, &TurnState { send_backs: Some(sent_back), ..checked })
+        .expect("the turn is written");
     write_file(&t.repo, "a.ts", "1");
     // The TypeScript test reads the turn while the start still waits for its reports. Here the start runs on a thread
     // of its own, and the turn is read as soon as it is written, which has to be before the start is over.
@@ -412,14 +422,7 @@ fn is_no_report_the_turn_says_it_has_none_to_compare_with_where_its_lines_would_
     let _serial = serial();
     let t = turn();
     write_file(&t.repo, "tool.mjs", r#"setTimeout(() => console.log("old"), 3000)"#);
-    t.gates(&[json!({
-        "name": "dead",
-        "severity": "error",
-        "files": "\\.ts$",
-        "run": ["tool.mjs"],
-        "compare": "turn-start",
-        "timeoutSeconds": 1,
-    })]);
+    t.gates(&[with(&dead(), json!({ "timeoutSeconds": 1 }))]);
     start(&t);
     assert_eq!(state(&t).map(|turn| turn.baselines), Some(Vec::new()));
 }
@@ -430,9 +433,7 @@ fn is_no_report_the_turn_says_it_has_none_to_compare_with_where_its_lines_would_
 #[test]
 fn serves_that_turn_but_is_never_kept_for_the_next_one() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("boom"); process.exit(2)"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("boom"); process.exit(2)"#);
     start(&t);
     assert_eq!(state(&t).map(|turn| turn.baselines), Some(vec![("dead".to_string(), "boom".to_string())]));
     assert_eq!(cached_now(&t.repo), None);
@@ -444,9 +445,7 @@ fn serves_that_turn_but_is_never_kept_for_the_next_one() {
 #[test]
 fn is_still_not_kept_the_next_turn_runs_the_command_again() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("boom"); process.exit(2)"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("boom"); process.exit(2)"#);
     start(&t);
     check(&t);
     assert_eq!(cached_now(&t.repo), None);
@@ -458,9 +457,7 @@ fn is_still_not_kept_the_next_turn_runs_the_command_again() {
 #[test]
 fn fails_every_turn_it_breaks_in_whether_it_broke_as_the_turn_started_or_since_neither_is_excused() {
     let _serial = serial();
-    let t = turn();
-    write_file(&t.repo, "tool.mjs", r#"console.log("boom"); process.exit(2)"#);
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
+    let t = compared(r#"console.log("boom"); process.exit(2)"#);
     for file in ["a.ts", "b.ts"] {
         start(&t);
         write_file(&t.repo, file, "1");
@@ -481,13 +478,9 @@ fn fails_every_turn_it_breaks_in_whether_it_broke_as_the_turn_started_or_since_n
 #[test]
 fn fails_the_next_turn_too_what_a_turn_added_stays_new_until_it_is_fixed() {
     let _serial = serial();
-    let t = turn();
-    write_file(
-        &t.repo,
-        "tool.mjs",
+    let t = compared(
         r#"import { existsSync } from "node:fs"; console.log("fine"); if (existsSync("a.ts")) console.log("unused a");"#,
     );
-    t.gates(&[json!({ "name": "dead", "severity": "error", "files": "\\.ts$", "run": ["tool.mjs"], "compare": "turn-start" })]);
     start(&t);
     write_file(&t.repo, "a.ts", "1");
     assert_eq!(first_output(&check(&t)), Some("unused a"));

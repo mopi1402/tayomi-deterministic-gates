@@ -63,7 +63,7 @@ fn was_there_when_it_was_committed_before_the_turn_started_as_one_a_fetch_brough
     let moved = moved_since(repo, &Head { head: Some(start), at: Some(later) }, &there).expect("the head moved");
     assert_eq!(moved.under, [head(repo)]);
     assert_eq!(moved.to, Some(head(repo)));
-    assert_eq!(moved.arrived, true);
+    assert!(moved.arrived);
 }
 
 // "stays one the session made in the turns after, once a stop saw it as its own"

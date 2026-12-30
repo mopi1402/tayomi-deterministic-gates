@@ -193,38 +193,42 @@ function installed(root: string, name: string): string {
 const MAX = 30;
 const MAX_OPTION = "--max";
 
-function main(root: string, args: string[]): void {
+/** What a gate of the score is given: the limit, the commit of the turn start, and the files. */
+export function asked(args: string[]): { max: number; turn: string; files: string[] } {
   const option = args.indexOf(MAX_OPTION);
   const max = option === -1 ? MAX : Number(args[option + 1]);
   if (Number.isNaN(max)) throw new Error(`${MAX_OPTION} takes a number.`);
   const [turn = "HEAD", ...files] = option === -1 ? args : [...args.slice(0, option), ...args.slice(option + 2)];
-  const eslint = installed(root, "eslint");
-  const vitest = installed(root, "vitest");
-  // The provider has no command of its own: Vitest loads it.
-  if (!existsSync(join(root, "node_modules", PROVIDER, "package.json"))) notInstalled(PROVIDER);
-  const functions = counted(root, eslint, ["--", ...files.filter((file) => existsSync(join(root, file)))]);
-  const report = coverage(root, vitest, files);
-  if (report === undefined) {
-    console.log("The tests did not pass: there is no coverage to read.");
-    process.exitCode = 1;
-    return;
-  }
-  // Vitest names a file by its real path.
-  const home = realpathSync(root);
-  const scored = functions.map((fn) => {
-    const covered = coverageOf(report[join(home, fn.file)], fn);
-    return { ...fn, covered, score: crap(fn.complexity, covered) };
-  });
-  // Only a file with a function above the limit is read as the turn started: one ESLint per file, on a handful.
+  return { max, turn, files };
+}
+
+/** A function with its score, and what the score is made of. */
+interface Scored extends Told {
+  file: string;
+  line: number;
+  covered: number;
+  score: number;
+}
+
+/**
+ * Prints the functions above the limit that the turn made so, and fails when there is one. Only a file with a
+ * function above the limit is read as the turn started, by the given reading of its text: a handful of files.
+ */
+export function judge(
+  root: string,
+  turn: string,
+  max: number,
+  scored: Scored[],
+  told: (file: string, text: string) => Told[],
+): void {
   const suspects = [...new Set(scored.filter(({ score }) => score > max).map(({ file }) => file))];
   const started = filesAs(root, turn, suspects);
   const refused = suspects
     .flatMap((file, at) => {
       const text = started[at];
-      const before = text === undefined ? [] : counted(root, eslint, ["--stdin", "--stdin-filename", file], text);
       return madeByTurn(
         scored.filter((fn) => fn.file === file),
-        before,
+        text === undefined ? [] : told(file, text),
       );
     })
     .filter(({ score }) => score > max)
@@ -238,6 +242,30 @@ function main(root: string, args: string[]): void {
     headed("Functions with too many branches for what their tests run: split the function, or test it.", lines),
   );
   process.exitCode = 1;
+}
+
+/** Says that the tests did not pass, so that no score can be read, and fails. */
+export function noCoverage(): void {
+  console.log("The tests did not pass: there is no coverage to read.");
+  process.exitCode = 1;
+}
+
+function main(root: string, args: string[]): void {
+  const { max, turn, files } = asked(args);
+  const eslint = installed(root, "eslint");
+  const vitest = installed(root, "vitest");
+  // The provider has no command of its own: Vitest loads it.
+  if (!existsSync(join(root, "node_modules", PROVIDER, "package.json"))) notInstalled(PROVIDER);
+  const functions = counted(root, eslint, ["--", ...files.filter((file) => existsSync(join(root, file)))]);
+  const report = coverage(root, vitest, files);
+  if (report === undefined) return noCoverage();
+  // Vitest names a file by its real path.
+  const home = realpathSync(root);
+  const scored = functions.map((fn) => {
+    const covered = coverageOf(report[join(home, fn.file)], fn);
+    return { ...fn, covered, score: crap(fn.complexity, covered) };
+  });
+  judge(root, turn, max, scored, (file, text) => counted(root, eslint, ["--stdin", "--stdin-filename", file], text));
 }
 
 if (import.meta.main) main(process.cwd(), process.argv.slice(2));

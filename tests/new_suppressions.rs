@@ -27,6 +27,23 @@ fn finds_the_suppressions_of_each_language_the_turn_added_with_their_line() {
     assert_eq!(lines(new_suppressions(Some("const a = 1;"), &after)), [2, 3, 4, 5, 6, 7, 8]);
 }
 
+#[test]
+fn finds_the_ways_rust_silences_a_lint_or_the_formatter_and_leaves_an_expect_of_ordinary_code() {
+    let _serial = serial();
+    let after = [
+        "fn main() {}",
+        "#[allow(dead_code)]",
+        "#![allow(clippy::too_many_arguments)]",
+        "#[expect(unused_variables)]",
+        "#[cfg_attr(test, allow(unused))]",
+        "#[rustfmt::skip]",
+        "let read = file.expect(\"a file\");",
+        "#[derive(Debug)]",
+    ]
+    .join("\n");
+    assert_eq!(lines(new_suppressions(Some("fn main() {}"), &after)), [2, 3, 4, 5, 6]);
+}
+
 // "leaves the suppressions already there as the turn started, moved or not"
 #[test]
 fn leaves_the_suppressions_already_there_as_the_turn_started_moved_or_not() {
@@ -85,5 +102,8 @@ fn sends_the_agent_back_for_a_suppression_the_turn_added_as_the_gate_of_the_cata
     let stopped = agent.stop(&repo);
     assert_eq!(said(&stopped, "decision"), "block");
     let reason = said(&stopped, "reason");
-    assert!(reason.contains("New rule suppressions: fix the code, never the check.\na.py:2: import sys  # noqa: F401"), "{reason}");
+    assert!(
+        reason.contains("New rule suppressions: fix the code, never the check.\na.py:2: import sys  # noqa: F401"),
+        "{reason}"
+    );
 }

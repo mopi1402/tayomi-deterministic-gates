@@ -1,4 +1,5 @@
 {
+  "showAllPasses": true,
   "gates": [
     {
       "name": "typecheck",
@@ -14,10 +15,22 @@
       ]
     },
     {
+      "name": "clippy",
+      "severity": "error",
+      "files": "(\\.rs|^Cargo\\.(toml|lock))$",
+      "run": ["cargo", "clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]
+    },
+    {
       "name": "format",
       "severity": "error",
       "files": "\\.(ts|js|json|md|ya?ml)$",
       "run": ["prettier", "--check", "--log-level", "warn", "--no-error-on-unmatched-pattern", "{files}"]
+    },
+    {
+      "name": "rust-format",
+      "severity": "error",
+      "files": "\\.rs$",
+      "run": ["rustfmt", "--check", "--edition", "2024", "{files}"]
     },
     {
       "name": "related-node-tests",
@@ -32,9 +45,21 @@
       ]
     },
     {
+      "name": "related-rust-tests",
+      "severity": "error",
+      "files": "^(src|tests)/.*\\.rs$",
+      "run": ["helpers/related-cargo-tests.ts", "--require-tests", "{files}"]
+    },
+    {
+      "name": "no-new-crap",
+      "severity": "error",
+      "files": "^src/.*\\.rs$",
+      "run": ["helpers/new-crap-cargo.ts", "{turn}", "{files}"]
+    },
+    {
       "name": "no-new-clones",
       "severity": "error",
-      "files": "\\.ts$",
+      "files": "\\.(ts|rs)$",
       "run": ["{engine}/src/helpers/new-clones.ts", "{turn}"]
     },
     {
@@ -48,7 +73,7 @@
     {
       "name": "no-new-suppressions",
       "severity": "error",
-      "files": "^(?!helpers/new-crap\\.test|integration/).*\\.ts$",
+      "files": "^(?!helpers/new-crap\\.test|src/helpers\\.rs|tests/new_suppressions\\.rs|integration/).*\\.(ts|rs)$",
       "run": ["{engine}/src/helpers/new-suppressions.ts", "{turn}", "{files}"]
     }
   ]

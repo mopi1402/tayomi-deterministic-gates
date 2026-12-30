@@ -49,11 +49,15 @@ jobs:
 
       # The Rust engine is built with this version: rustup comes with the runner, and installs it.
       - run: |
-          rustup toolchain install 1.96.0 --profile minimal
+          rustup toolchain install 1.96.0 --profile minimal --component clippy --component rustfmt --component llvm-tools-preview
           rustup default 1.96.0
+      # The coverage the no-new-crap gate of the Rust catalog reads.
+      - run: cargo install cargo-llvm-cov --locked --version 0.9.4
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --release
       - run: cargo test
       # Through the launcher, on the engine built above.

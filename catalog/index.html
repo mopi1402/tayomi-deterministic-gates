@@ -40,7 +40,7 @@ summary { cursor: pointer; color: var(--muted); }
 <h1>Gate catalog</h1>
 <p>The gates worth copying into a repo. Nothing here runs by itself: the engine reads only the repo's <code>.gates.json</code>. Copy the definition of a gate there, install what it requires, and adapt its <code>files</code> to the layout of the repo.</p>
 <p>Generated from <code>catalog/*.json</code> by <code>pnpm catalog</code>: edit those files, never this page.</p>
-<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#typescript">TypeScript (14)</a></nav>
+<nav><a href="#angular">Angular (4)</a><a href="#go">Go (6)</a><a href="#python">Python (3)</a><a href="#repo">Any repo (2)</a><a href="#rust">Rust (5)</a><a href="#typescript">TypeScript (14)</a></nav>
 </header>
 <section id="angular">
 <h2>Angular</h2>
@@ -411,6 +411,111 @@ summary { cursor: pointer; color: var(--muted); }
     &quot;--frail&quot;,
     &quot;--no-stdout&quot;,
     &quot;--no-color&quot;
+  ]
+}</code></pre></details>
+</article>
+</section>
+<section id="rust">
+<h2>Rust</h2>
+<p>Gates for a Cargo package. The clippy and format gates run in each package the turn touched, from the folder of its Cargo.toml, so a repo of several needs nothing more. The related-tests and no-new-crap gates read the package at the root of the repo, and no other yet. They run only the tests related to the changed files, by the rule related-tests states: the whole suite belongs in CI. The toolchain comes from the PATH, and a command of Cargo such as cargo-llvm-cov from the PATH or from the folder Cargo installs into. The first build of a cold cache is slow: give the check more time with maxTimeoutSeconds where a package needs it.</p>
+<article id="rust/clippy">
+<h3><code>rust/clippy</code></h3>
+<p>Compiles each package the turn touched, its tests included, and fails on every warning of the compiler and of Clippy: an error of types, code nothing uses, a construct Clippy knows a simpler form of.</p>
+<dl>
+<dt>Runs</dt><dd><code>cargo clippy --all-targets --quiet -- -D warnings</code></dd>
+<dt>When the turn changes</dt><dd><code>(\.rs|(^|/)Cargo\.(toml|lock))$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>cargo</code>: <a href="https://www.rust-lang.org/tools/install">https://www.rust-lang.org/tools/install</a></li><li><code>cargo-clippy</code>: rustup component add clippy</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;clippy&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;(\\.rs|(^|/)Cargo\\.(toml|lock))$&quot;,
+  &quot;each&quot;: &quot;Cargo.toml&quot;,
+  &quot;run&quot;: [
+    &quot;cargo&quot;,
+    &quot;clippy&quot;,
+    &quot;--all-targets&quot;,
+    &quot;--quiet&quot;,
+    &quot;--&quot;,
+    &quot;-D&quot;,
+    &quot;warnings&quot;
+  ]
+}</code></pre></details>
+</article>
+<article id="rust/format">
+<h3><code>rust/format</code></h3>
+<p>Fails on the files rustfmt would rewrite, in each package the turn touched, with the edition of its Cargo.toml and the rustfmt.toml of the repo.</p>
+<dl>
+<dt>Runs</dt><dd><code>cargo fmt --check</code></dd>
+<dt>When the turn changes</dt><dd><code>\.rs$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>cargo</code>: <a href="https://www.rust-lang.org/tools/install">https://www.rust-lang.org/tools/install</a></li><li><code>cargo-fmt</code>: rustup component add rustfmt</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;format&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;\\.rs$&quot;,
+  &quot;each&quot;: &quot;Cargo.toml&quot;,
+  &quot;run&quot;: [
+    &quot;cargo&quot;,
+    &quot;fmt&quot;,
+    &quot;--check&quot;
+  ]
+}</code></pre></details>
+</article>
+<article id="rust/related-tests">
+<h3><code>rust/related-tests</code></h3>
+<p>Runs the Cargo tests a change can break, where cargo test runs them all: the test targets under tests/ that use the module of a changed file or are named after it, as tests/parse.rs and tests/parse_errors.rs are after src/parse.rs, and the unit tests a changed file holds. A change of src/lib.rs runs every target, one of src/main.rs the targets that start the program, one of a module shared between targets the targets that declare it. A target is not related to the modules such a shared module uses. With --require-tests, a changed file of src/ no test reaches fails the gate: remove the option to only run the tests there are.</p>
+<dl>
+<dt>Runs</dt><dd><code>{engine}/helpers/related-cargo-tests.ts --require-tests {files}</code></dd>
+<dt>When the turn changes</dt><dd><code>\.rs$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>cargo</code>: <a href="https://www.rust-lang.org/tools/install">https://www.rust-lang.org/tools/install</a></li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;related-tests&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;\\.rs$&quot;,
+  &quot;run&quot;: [
+    &quot;{engine}/helpers/related-cargo-tests.ts&quot;,
+    &quot;--require-tests&quot;,
+    &quot;{files}&quot;
+  ]
+}</code></pre></details>
+</article>
+<article id="rust/no-new-crap">
+<h3><code>rust/no-new-crap</code></h3>
+<p>Fails on the functions the turn left with too many branches for what their tests run: the CRAP score, from the complexity of a function and the share of its lines the related tests ran, as cargo-llvm-cov reports it. Only the functions the turn made so are refused: the new ones, and the ones it added a branch to. A branch is a condition, a loop, an arm of a match after the first, a condition joined to another, and an error sent back with ?. The limit is 30, as in Crap4j: give --max and a number for another. With a Rust of Homebrew, which has no llvm-tools, the LLVM of Homebrew is used: brew install llvm.</p>
+<dl>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-crap-cargo.ts {turn} {files}</code></dd>
+<dt>When the turn changes</dt><dd><code>^src/.*\.rs$</code></dd>
+<dt>Requires</dt><dd><ul><li><code>cargo</code>: <a href="https://www.rust-lang.org/tools/install">https://www.rust-lang.org/tools/install</a></li><li><code>cargo-llvm-cov</code>: cargo install cargo-llvm-cov, and rustup component add llvm-tools-preview</li></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;no-new-crap&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;^src/.*\\.rs$&quot;,
+  &quot;run&quot;: [
+    &quot;{engine}/helpers/new-crap-cargo.ts&quot;,
+    &quot;{turn}&quot;,
+    &quot;{files}&quot;
+  ]
+}</code></pre></details>
+</article>
+<article id="rust/no-new-suppressions">
+<h3><code>rust/no-new-suppressions</code></h3>
+<p>Fails on the rule suppressions the turn added, never on the ones already there: an allow or an expect attribute, and rustfmt::skip. The cheapest green is to silence the rule, and this is the gate that refuses it.</p>
+<dl>
+<dt>Runs</dt><dd><code>{engine}/helpers/new-suppressions.ts {turn} {files}</code></dd>
+<dt>When the turn changes</dt><dd><code>\.rs$</code></dd>
+<dt>Requires</dt><dd><ul></ul></dd>
+</dl>
+<details><summary>Definition to copy into .gates.json</summary><pre><code>{
+  &quot;name&quot;: &quot;no-new-suppressions&quot;,
+  &quot;severity&quot;: &quot;error&quot;,
+  &quot;files&quot;: &quot;\\.rs$&quot;,
+  &quot;run&quot;: [
+    &quot;{engine}/helpers/new-suppressions.ts&quot;,
+    &quot;{turn}&quot;,
+    &quot;{files}&quot;
   ]
 }</code></pre></details>
 </article>

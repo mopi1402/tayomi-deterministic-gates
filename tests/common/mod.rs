@@ -101,7 +101,14 @@ pub fn outcome(name: &str, ok: bool) -> Outcome {
 
 /// The outcome of a gate, with the time it took. Its other fields keep their default.
 pub fn outcome_in(name: &str, ok: bool, ms: f64) -> Outcome {
-    Outcome { name: name.into(), ok, ms, output: format!("{name} report"), report: Some(format!("{name} report")), ..Default::default() }
+    Outcome {
+        name: name.into(),
+        ok,
+        ms,
+        output: format!("{name} report"),
+        report: Some(format!("{name} report")),
+        ..Default::default()
+    }
 }
 
 pub fn ran(outcomes: Vec<Outcome>, skipped: &[&str], ms: f64) -> CheckedTurn {
@@ -233,6 +240,23 @@ impl Drop for Agent {
             remove(path);
         }
     }
+}
+
+/// The field of an answer as it is, nothing when the hook said nothing or the field is not there: what the TypeScript
+/// tests compare with undefined.
+pub fn field(answer: &Answer, name: &str) -> Option<Value> {
+    answer.as_ref().and_then(|value| value.get(name)).cloned()
+}
+
+/// What the hook shows the user, without the colours.
+pub fn shown(answer: &Answer) -> String {
+    deterministic_gates::js::strip_vt(&said(answer, "systemMessage"))
+}
+
+/// Holds that a stop let the agent go, and showed the user a line the pattern finds.
+pub fn let_go_showing(stopped: &Answer, pattern: &str) {
+    assert_eq!(field(stopped, "decision"), None);
+    assert!(matches(&shown(stopped), pattern, ""), "shown: {}", shown(stopped));
 }
 
 /// A field of what a hook answered, as text: empty when the hook said nothing or the field is not there.
@@ -486,7 +510,8 @@ pub fn plugin_at(version: Option<&str>) -> Plugin {
 impl Plugin {
     /// The plugin as an update leaves it: the same folder, another version.
     pub fn version(&self, version: Option<&str>) {
-        let manifest = version.map_or(json!({ "name": "plugin" }), |version| json!({ "name": "plugin", "version": version }));
+        let manifest =
+            version.map_or(json!({ "name": "plugin" }), |version| json!({ "name": "plugin", "version": version }));
         write_file(&self.folder, "package.json", &manifest.to_string());
     }
 }

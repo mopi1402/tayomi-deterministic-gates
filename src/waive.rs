@@ -7,9 +7,7 @@ pub const WAIVE_TAG: &str = "deterministic-gates";
 // A markdown link reference definition, which Codex hides: [deterministic-gates:<gate>]: waive "<reason>". The
 // reason may also sit between single quotes or parentheses, as a link title may.
 fn source() -> String {
-    format!(
-        r#"^ {{0,3}}\[{WAIVE_TAG}:([^\]\s]+)\]:[ \t]*waive[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))[ \t]*$"#
-    )
+    format!(r#"^ {{0,3}}\[{WAIVE_TAG}:([^\]\s]+)\]:[ \t]*waive[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))[ \t]*$"#)
 }
 
 /** Every waive line of a text, its gate and its reason captured. */

@@ -1,0 +1,90 @@
+{
+  "title": "Rust",
+  "description": "Gates for a Cargo package. The clippy and format gates run in each package the turn touched, from the folder of its Cargo.toml, so a repo of several needs nothing more. The related-tests and no-new-crap gates read the package at the root of the repo, and no other yet. They run only the tests related to the changed files, by the rule related-tests states: the whole suite belongs in CI. The toolchain comes from the PATH, and a command of Cargo such as cargo-llvm-cov from the PATH or from the folder Cargo installs into. The first build of a cold cache is slow: give the check more time with maxTimeoutSeconds where a package needs it.",
+  "gates": [
+    {
+      "description": "Compiles each package the turn touched, its tests included, and fails on every warning of the compiler and of Clippy: an error of types, code nothing uses, a construct Clippy knows a simpler form of.",
+      "requires": [
+        {
+          "tool": "cargo",
+          "install": "https://www.rust-lang.org/tools/install"
+        },
+        {
+          "tool": "cargo-clippy",
+          "install": "rustup component add clippy"
+        }
+      ],
+      "gate": {
+        "name": "clippy",
+        "severity": "error",
+        "files": "(\\.rs|(^|/)Cargo\\.(toml|lock))$",
+        "each": "Cargo.toml",
+        "run": ["cargo", "clippy", "--all-targets", "--quiet", "--", "-D", "warnings"]
+      }
+    },
+    {
+      "description": "Fails on the files rustfmt would rewrite, in each package the turn touched, with the edition of its Cargo.toml and the rustfmt.toml of the repo.",
+      "requires": [
+        {
+          "tool": "cargo",
+          "install": "https://www.rust-lang.org/tools/install"
+        },
+        {
+          "tool": "cargo-fmt",
+          "install": "rustup component add rustfmt"
+        }
+      ],
+      "gate": {
+        "name": "format",
+        "severity": "error",
+        "files": "\\.rs$",
+        "each": "Cargo.toml",
+        "run": ["cargo", "fmt", "--check"]
+      }
+    },
+    {
+      "description": "Runs the Cargo tests a change can break, where cargo test runs them all: the test targets under tests/ that use the module of a changed file or are named after it, as tests/parse.rs and tests/parse_errors.rs are after src/parse.rs, and the unit tests a changed file holds. A change of src/lib.rs runs every target, one of src/main.rs the targets that start the program, one of a module shared between targets the targets that declare it. A target is not related to the modules such a shared module uses. With --require-tests, a changed file of src/ no test reaches fails the gate: remove the option to only run the tests there are.",
+      "requires": [
+        {
+          "tool": "cargo",
+          "install": "https://www.rust-lang.org/tools/install"
+        }
+      ],
+      "gate": {
+        "name": "related-tests",
+        "severity": "error",
+        "files": "\\.rs$",
+        "run": ["{engine}/helpers/related-cargo-tests.ts", "--require-tests", "{files}"]
+      }
+    },
+    {
+      "description": "Fails on the functions the turn left with too many branches for what their tests run: the CRAP score, from the complexity of a function and the share of its lines the related tests ran, as cargo-llvm-cov reports it. Only the functions the turn made so are refused: the new ones, and the ones it added a branch to. A branch is a condition, a loop, an arm of a match after the first, a condition joined to another, and an error sent back with ?. The limit is 30, as in Crap4j: give --max and a number for another. With a Rust of Homebrew, which has no llvm-tools, the LLVM of Homebrew is used: brew install llvm.",
+      "requires": [
+        {
+          "tool": "cargo",
+          "install": "https://www.rust-lang.org/tools/install"
+        },
+        {
+          "tool": "cargo-llvm-cov",
+          "install": "cargo install cargo-llvm-cov, and rustup component add llvm-tools-preview"
+        }
+      ],
+      "gate": {
+        "name": "no-new-crap",
+        "severity": "error",
+        "files": "^src/.*\\.rs$",
+        "run": ["{engine}/helpers/new-crap-cargo.ts", "{turn}", "{files}"]
+      }
+    },
+    {
+      "description": "Fails on the rule suppressions the turn added, never on the ones already there: an allow or an expect attribute, and rustfmt::skip. The cheapest green is to silence the rule, and this is the gate that refuses it.",
+      "requires": [],
+      "gate": {
+        "name": "no-new-suppressions",
+        "severity": "error",
+        "files": "\\.rs$",
+        "run": ["{engine}/helpers/new-suppressions.ts", "{turn}", "{files}"]
+      }
+    }
+  ]
+}

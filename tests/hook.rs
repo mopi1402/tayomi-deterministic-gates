@@ -196,7 +196,8 @@ fn sends_the_agent_back_with_the_prompts_of_the_repo_and_tells_a_gate_when_its_o
             "prompt": { "replace": "Waive it, naming the file." },
         },
     ]);
-    let reason = sent_back(&agent, json!({ "prompts": { "sendBack": "Ask before a refactor." }, "gates": gates }), script);
+    let reason =
+        sent_back(&agent, json!({ "prompts": { "sendBack": "Ask before a refactor." }, "gates": gates }), script);
     assert_match!(reason.clone(), r"settle a question first\.\n\nAsk before a refactor\.");
     assert_match!(reason.clone(), r"## added\nNever edit src\/generated\.\nown line: kept");
     assert_match!(reason, r"## replaced\nWaive it, naming the file\.\nown line: 1");
@@ -239,9 +240,9 @@ fn sends_the_agent_back_for_a_gate_that_broke_before_its_turn_too_told_to_repair
     let _serial = serial();
     without_no_turn();
     let agent = session();
-    let gate =
-        json!({ "name": "types", "severity": "error", "files": "\\.ts$", "run": ["said.mjs"], "compare": "turn-start" });
-    let reason = sent_back(&agent, json!({ "gates": [gate] }), r#"console.log("Cannot find module x"); process.exit(1);"#);
+    let gate = json!({ "name": "types", "severity": "error", "files": "\\.ts$", "run": ["said.mjs"], "compare": "turn-start" });
+    let reason =
+        sent_back(&agent, json!({ "gates": [gate] }), r#"console.log("Cannot find module x"); process.exit(1);"#);
     assert_match!(reason, r"^## types\nThis gate broke instead of reporting: .*\nCannot find module x$", "m");
 }
 
@@ -436,9 +437,10 @@ fn asks_again_when_the_list_of_missing_tools_changes() {
     let repo = agent.repo_with(Some(&missing_tool_gates().to_string()));
     agent.prompt(&repo);
     let mut more = missing_tool_gates();
-    more["gates"].as_array_mut().expect("the gates").push(
-        json!({ "name": "types", "severity": "error", "files": "\\.ts$", "run": ["no-other-tool"] }),
-    );
+    more["gates"]
+        .as_array_mut()
+        .expect("the gates")
+        .push(json!({ "name": "types", "severity": "error", "files": "\\.ts$", "run": ["no-other-tool"] }));
     write_file(&repo, ".gates.json", &more.to_string());
     assert_match!(context(&agent.prompt(&repo)), r"- types: no-other-tool");
 }

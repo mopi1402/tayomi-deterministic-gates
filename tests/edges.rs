@@ -68,8 +68,8 @@ fn fails_on_a_command_it_may_not_run_and_says_so_where_a_missing_one_is_broken()
     let root = root();
     write_file(&root.path, "bin/tool", "#!/bin/sh\nexit 0\n");
     let outcome = check(&root.path, &gate(&["bin/tool"], false, 60.0), &texts(&["a.ts"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, false);
-    assert_eq!(outcome.broken, false);
+    assert!(!outcome.ok);
+    assert!(!outcome.broken);
     assert_eq!(outcome.output, "exit code EACCES, no output");
 }
 
@@ -81,7 +81,7 @@ fn passes_with_a_report_of_two_megabytes() {
     let root = root();
     write_file(&root.path, "tool.mjs", "process.stdout.write(\"x\".repeat(2 * 1024 * 1024))");
     let outcome = check(&root.path, &gate(&["tool.mjs"], false, 60.0), &texts(&["a.ts"]), "abc", None, false, &[]);
-    assert_eq!(outcome.ok, true);
+    assert!(outcome.ok);
     assert_eq!(outcome.output.len(), 2 * 1024 * 1024);
 }
 
@@ -119,8 +119,9 @@ fn keeps_the_report_of_each_compared_gate_as_the_turn_starts() {
     write_file(&t.repo, "tool.mjs", r#"console.log("fine")"#);
     t.gates(&[compared("dead"), compared("clones")]);
     start(&t);
-    let mut names: Vec<String> =
-        read_turn(&t.session, &t.repo).map(|turn| turn.baselines.into_iter().map(|(name, _)| name).collect()).unwrap_or_default();
+    let mut names: Vec<String> = read_turn(&t.session, &t.repo)
+        .map(|turn| turn.baselines.into_iter().map(|(name, _)| name).collect())
+        .unwrap_or_default();
     names.sort();
     assert_eq!(names, texts(&["clones", "dead"]));
 }
@@ -231,8 +232,8 @@ fn is_out_of_time_and_not_red_when_a_project_could_not_start_in_the_time_left() 
     }
     let checked = checked(&t);
     let ran = checked.outcomes.first().expect("an outcome");
-    assert_eq!(ran.timed_out, true);
-    assert_eq!(failed(ran), false);
+    assert!(ran.timed_out);
+    assert!(!failed(ran));
     assert_eq!(ran.projects, dirs);
     assert_eq!(ran.output, "Out of time after 0.5 s, so not judged. Make it faster, or move it to CI.");
 }

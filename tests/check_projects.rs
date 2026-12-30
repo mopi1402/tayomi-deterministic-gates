@@ -90,8 +90,8 @@ fn shares_its_time_between_them_at_the_stop_one_that_waited_too_long_is_out_of_t
     touch(&t, &sources());
     let turn = check_turn(&t.session, &t.repo).expect("the turn is checked");
     let each = turn.outcomes.first().expect("an outcome");
-    assert_eq!(each.timed_out, true);
-    assert_eq!(each.ok, false);
+    assert!(each.timed_out);
+    assert!(!each.ok);
     assert_eq!(each.projects, vec![last()]);
     assert_eq!(each.output, "Out of time after 1.7 s, so not judged. Make it faster, or move it to CI.");
 }
@@ -106,8 +106,8 @@ fn is_red_when_a_project_failed_and_says_which_ones_it_ran_out_of_time_for() {
     let turn = check_turn(&t.session, &t.repo).expect("the turn is checked");
     let each = turn.outcomes.first().expect("an outcome");
     // undefined in the TypeScript outcome: the field is a bool here, false when the gate was not out of time.
-    assert_eq!(each.timed_out, false);
-    assert_eq!(each.ok, false);
+    assert!(!each.timed_out);
+    assert!(!each.ok);
     assert_eq!(each.projects, vec!["p000".to_string()]);
     assert_eq!(each.unjudged, vec![last()]);
     let pattern = format!("^in p000, paths relative to it:\\n[^]*\\n\\nout of time, so not judged: {}$", last());

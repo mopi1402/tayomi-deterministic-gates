@@ -43,6 +43,7 @@ The engine itself needs no Node, and runs the `no-new-suppressions` gate itself:
 | TypeScript | `typecheck`, `related-node-tests`, `no-new-clones`, `no-new-crap`, `no-new-strict-errors`, `no-new-bulk-suppressions`, `lint-config`, `typecheck-config` |
 | Angular    | `no-new-strict-errors`                                                                                                                                   |
 | Go         | none                                                                                                                                                     |
+| Rust       | `related-tests`, `no-new-crap`                                                                                                                           |
 | Python     | none                                                                                                                                                     |
 | Any repo   | none                                                                                                                                                     |
 
@@ -85,6 +86,19 @@ Catalogs: `catalog/go.json` and `catalog/repo.json`.
 | `gitleaks`               | `secrets`                        |
 
 Code that `go generate` produces, such as a mock, must exist before `vet` and `test` run.
+
+### A Rust program, in Claude Code or Codex
+
+Catalogs: `catalog/rust.json` and `catalog/repo.json`.
+
+| Needed                                  | For                            |
+| --------------------------------------- | ------------------------------ |
+| Rust, with `clippy` and `rustfmt`       | `clippy`, `format`             |
+| Node 24.2 or later                      | `related-tests`, `no-new-crap` |
+| `cargo-llvm-cov`, and the tools of LLVM | `no-new-crap`                  |
+| `gitleaks`                              | `secrets`                      |
+
+`rustup component add llvm-tools-preview` installs the tools of LLVM. A Rust of Homebrew has none: `brew install llvm` brings them, and the gate finds them there.
 
 ### A TypeScript front, in Claude Code or Codex
 

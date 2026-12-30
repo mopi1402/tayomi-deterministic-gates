@@ -84,7 +84,7 @@ fn red(name: &str, output: &str) -> Outcome {
 fn binds_a_waiver_to_the_report_of_the_last_check_and_lets_it_fall_once_the_report_changes() {
     let _serial = serial();
     let first = judge(&ran(vec![red("lint", "one")], &[], 20.0).outcomes, &[], names(&["lint"]), 5.0, None);
-    assert_eq!(first.send_back, true);
+    assert!(first.send_back);
     let same = judge(
         &ran(vec![red("lint", "one")], &[], 20.0).outcomes,
         &[said("lint", "r")],
@@ -92,7 +92,7 @@ fn binds_a_waiver_to_the_report_of_the_last_check_and_lets_it_fall_once_the_repo
         5.0,
         Some(first.state.clone()),
     );
-    assert_eq!(same.send_back, false);
+    assert!(!same.send_back);
     assert_eq!(same.waived, pairs(&[("lint", "r")]));
     let changed = judge(
         &ran(vec![red("lint", "two")], &[], 20.0).outcomes,
@@ -101,7 +101,7 @@ fn binds_a_waiver_to_the_report_of_the_last_check_and_lets_it_fall_once_the_repo
         5.0,
         Some(first.state.clone()),
     );
-    assert_eq!(changed.send_back, true);
+    assert!(changed.send_back);
     assert_eq!(changed.fallen, ["lint"]);
 }
 
@@ -132,6 +132,6 @@ fn stops_sending_back_at_the_cap_and_counts_only_the_send_backs_that_happen() {
         2.0,
         Some(SendBacks { count: 2.0, waivers: Vec::new(), reports: Vec::new() }),
     );
-    assert_eq!(capped.send_back, false);
+    assert!(!capped.send_back);
     assert_eq!(capped.count, 2.0);
 }

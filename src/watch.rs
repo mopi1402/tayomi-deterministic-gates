@@ -1,6 +1,8 @@
 use crate::config::{Gate, Watch};
-use crate::js::{Res, changed_at, exists, join, now_ms, random_hex, regex, sha16, test, tmpdir, trim_end, unique, word_chars};
-use crate::run::{engine_version, Outcome, added_lines, cleaned, command_of, tool_env};
+use crate::js::{
+    Res, changed_at, exists, join, now_ms, random_hex, regex, sha16, test, tmpdir, trim_end, unique, word_chars,
+};
+use crate::run::{Outcome, added_lines, cleaned, command_of, engine_version, tool_env};
 use crate::snapshot::list_files;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
@@ -335,6 +337,7 @@ fn restart_on_frozen_change(session: &str, root: &str, watch: &Watch, folder: &s
  *    this one opens after every change the watch then had waiting;
  * 4. the sync file once more, since the cycle it opens ends the one of round 3, the one that judges, whose last lines
  *    may come after the line that closes it.
+ *
  * A watch that opens no cycle however often it is touched does not look at its sync file, and is said so. A watch no
  * hook started starts now, and so does one the engine stopped, for idleness or to start it again. One another session
  * starts again meanwhile is asked again from the first round.
@@ -344,8 +347,7 @@ fn settle(session: &str, root: &str, gate: &Gate, watch: &Watch, files: &[String
     let folder = folder_of(root, gate);
     let sync = join(&[root, &watch.sync]);
     if !exists(&sync) {
-        let stopped =
-            format!("The watch cannot be asked for a cycle: its watch.sync, {}, does not exist.", watch.sync);
+        let stopped = format!("The watch cannot be asked for a cycle: its watch.sync, {}, does not exist.", watch.sync);
         return Ok(Settled::Stopped(0.0, stopped));
     }
     restart_on_frozen_change(session, root, watch, &folder)?;
@@ -495,7 +497,14 @@ pub fn judge_watch(
 }
 
 /** The verdict of a cycle: its failed lines, or for a compared gate, the lines it added to the report of the turn start. */
-fn judge_cycle(gate: &Gate, watch: &Watch, cycle: &str, baseline: Option<&str>, files: &[String], elsewhere: bool) -> (bool, String) {
+fn judge_cycle(
+    gate: &Gate,
+    watch: &Watch,
+    cycle: &str,
+    baseline: Option<&str>,
+    files: &[String],
+    elsewhere: bool,
+) -> (bool, String) {
     if gate.compared {
         return added_lines(gate, cycle, baseline, files, elsewhere);
     }
@@ -664,7 +673,7 @@ pub fn supervise(args: &[String]) -> ! {
     {
         let folder = folder.clone();
         std::thread::spawn(move || {
-            let every = (idle / 4.0).min(10_000.0).max(1.0);
+            let every = (idle / 4.0).clamp(1.0, 10_000.0);
             loop {
                 std::thread::sleep(Duration::from_millis(if every.is_nan() { 1 } else { every as u64 }));
                 if (now_ms() as f64 - changed_at(&join(&[&folder, "activity"]))) < idle {

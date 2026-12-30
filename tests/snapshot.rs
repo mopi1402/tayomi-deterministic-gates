@@ -3,7 +3,9 @@ mod common;
 use common::*;
 
 use deterministic_gates::js::now_ms;
-use deterministic_gates::snapshot::{files_as, has_commit, last_commit, list_files, snapshot, working_tree, working_tree_of};
+use deterministic_gates::snapshot::{
+    files_as, has_commit, last_commit, list_files, snapshot, working_tree, working_tree_of,
+};
 
 /// What beforeEach and afterEach give each test: a repo of its own, removed at the end.
 struct Repo {
@@ -112,8 +114,8 @@ fn holds_the_same_tree_when_the_files_are_the_same_and_another_one_when_they_cha
 fn tells_a_start_git_still_has_from_one_it_pruned() {
     let _serial = serial();
     let Repo { repo } = &start();
-    assert_eq!(has_commit(repo, &commit(repo)), true);
-    assert_eq!(has_commit(repo, "0123456789abcdef0123456789abcdef01234567"), false);
+    assert!(has_commit(repo, &commit(repo)));
+    assert!(!has_commit(repo, "0123456789abcdef0123456789abcdef01234567"));
 }
 
 // "runs from the last commit when its start was not recorded"
@@ -179,7 +181,10 @@ fn reads_files_as_a_commit_holds_them_however_long_or_named_and_nothing_for_one_
     let none = files_as(repo, "HEAD", &[]);
     remove(repo);
     let text = |text: &str| Some(text.to_string());
-    assert_eq!(read.unwrap(), [Some(long), None, text("accentué\n"), text("after a break"), text(""), text("inside"), None]);
+    assert_eq!(
+        read.unwrap(),
+        [Some(long), None, text("accentué\n"), text("after a break"), text(""), text("inside"), None]
+    );
     assert_eq!(none.unwrap(), Vec::<Option<String>>::new());
 }
 

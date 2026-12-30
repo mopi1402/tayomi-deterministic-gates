@@ -57,6 +57,17 @@ fn reports_of(turn: &CheckedTurn) -> Vec<String> {
     reports(turn, &turn.outcomes)
 }
 
+/// A turn that changed these files, where the one gate, lint, looked at none of them.
+fn no_gate_ran(changed: &[&str]) -> CheckedTurn {
+    CheckedTurn {
+        changed: texts(changed),
+        outcomes: Vec::new(),
+        skipped: texts(&["lint"]),
+        ms: 5.0,
+        ..Default::default()
+    }
+}
+
 fn no_waiver() -> Vec<(String, String)> {
     Vec::new()
 }
@@ -205,7 +216,8 @@ fn names_the_gates_the_turn_did_not_concern_after_the_passes() {
 fn says_how_the_stop_ends_even_when_every_gate_passes() {
     let _serial = serial();
     let first = |text: String| shown(&text).first().cloned().unwrap_or_default();
-    let stopped = summary(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), "stopped after 5 send-backs", &no_waiver());
+    let stopped =
+        summary(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), "stopped after 5 send-backs", &no_waiver());
     assert!(matches(&first(stopped), "5 send-backs$", ""));
     let after = summary(&ran(vec![outcome_in("lint", true, 10.0)], &[], 20.0), "after 1 send-back", &no_waiver());
     assert!(matches(&first(after), "· after 1 send-back$", ""));
@@ -215,7 +227,7 @@ fn says_how_the_stop_ends_even_when_every_gate_passes() {
 #[test]
 fn says_when_the_turn_changed_no_file() {
     let _serial = serial();
-    let turn = CheckedTurn { changed: Vec::new(), outcomes: Vec::new(), skipped: texts(&["lint"]), ms: 5.0, ..Default::default() };
+    let turn = no_gate_ran(&[]);
     assert_eq!(shown(&summary(&turn, "", &no_waiver())), ["● gates", "✓ no file changed"]);
     assert_eq!(shown(&summary(&turn, "after 1 send-back", &no_waiver()))[0], "● gates · after 1 send-back");
 }
@@ -224,13 +236,7 @@ fn says_when_the_turn_changed_no_file() {
 #[test]
 fn says_when_the_turn_changed_files_no_gate_looks_at_and_names_the_skipped_ones() {
     let _serial = serial();
-    let turn = CheckedTurn {
-        changed: texts(&["a.swift", "b.md"]),
-        outcomes: Vec::new(),
-        skipped: texts(&["lint"]),
-        ms: 5.0,
-        ..Default::default()
-    };
+    let turn = no_gate_ran(&["a.swift", "b.md"]);
     assert_eq!(
         shown(&summary(&turn, "", &no_waiver())),
         ["● gates  no gate looks at the 2 changed files", "- lint  · no matching file changed"]
@@ -256,7 +262,8 @@ fn listed(count: usize, line: &str) -> String {
 #[test]
 fn gives_the_report_of_each_failed_gate_only() {
     let _serial = serial();
-    let text = failures_of(&ran(vec![outcome_in("lint", false, 10.0), outcome_in("dead", true, 10.0)], &[], 20.0), &[], false);
+    let text =
+        failures_of(&ran(vec![outcome_in("lint", false, 10.0), outcome_in("dead", true, 10.0)], &[], 20.0), &[], false);
     assert!(matches(&text, r"## lint\nlint report", ""), "{text}");
     assert!(!matches(&text, "dead report", ""), "{text}");
 }
@@ -265,7 +272,8 @@ fn gives_the_report_of_each_failed_gate_only() {
 #[test]
 fn tells_the_agent_to_fix_the_code_never_the_check_and_when_and_how_to_waive_a_gate_instead() {
     let _serial = serial();
-    let text = failures_of(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), &["This is send-back 1 of 5."], false);
+    let text =
+        failures_of(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), &["This is send-back 1 of 5."], false);
     assert!(matches(&text, r"Fix the code, never the check: a silenced rule \(noqa, eslint-disable, nolint\)", ""));
     assert!(matches(&text, "Leave a gate red only when it cannot be fixed", ""));
     assert!(matches(&text, "goes against what the owner asked", ""));
@@ -385,7 +393,8 @@ fn leaves_the_lines_of_any_other_tool_as_they_are_however_alike_and_their_tabs()
 fn omits_lines_by_what_the_gate_printed_before_it_says_once_the_ones_a_helper_counts_apart() {
     let _serial = serial();
     let at = "a.ts: error TS1 at `x`";
-    let strict = Outcome { output: format!("{at}\tKept.\n{at} (2)\tKept.\n{at} (3)\tGone."), ..outcome("strict", false) };
+    let strict =
+        Outcome { output: format!("{at}\tKept.\n{at} (2)\tKept.\n{at} (3)\tGone."), ..outcome("strict", false) };
     let turn = CheckedTurn {
         wording: wording_of(vec![Gate { omit_lines: Some("Gone\\.$".into()), ..worded("strict") }]),
         ..ran(vec![strict], &[], 20.0)
@@ -446,7 +455,8 @@ fn shares_the_characters_of_a_send_back_between_its_reports_a_short_one_whole_an
 #[test]
 fn says_it_in_one_line_once_the_session_was_told_how_to_act_and_still_how_to_waive() {
     let _serial = serial();
-    let text = failures_of(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), &["This is send-back 2 of 5."], true);
+    let text =
+        failures_of(&ran(vec![outcome_in("lint", false, 10.0)], &[], 20.0), &["This is send-back 2 of 5."], true);
     let parts: Vec<&str> = text.split("\n\n").collect();
     let head = parts.first().copied().unwrap_or_default();
     let rest = &parts[1.min(parts.len())..];
@@ -596,7 +606,10 @@ fn shares_the_characters_of_the_gate_between_its_blocks_a_short_one_whole_and_no
     let report = reports_of(&turn_of(outcomes, wording)).first().cloned().unwrap_or_default();
     assert!(matches(&report, r"^## vet\nin api, paths relative to it:\nmain\.go:0: a problem\n", ""), "{report}");
     assert!(matches(&report, "lines cut", ""), "{report}");
-    assert!(report.ends_with("main.go:199: a problem\n\nin jobs, paths relative to it:\nmain.go:2: another"), "{report}");
+    assert!(
+        report.ends_with("main.go:199: a problem\n\nin jobs, paths relative to it:\nmain.go:2: another"),
+        "{report}"
+    );
     assert!(len16(&report) < 800, "{}", len16(&report));
 }
 

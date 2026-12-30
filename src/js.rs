@@ -13,8 +13,8 @@ pub type Res<T> = Result<T, String>;
 fn is_js_space(c: char) -> bool {
     matches!(
         c,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}'
-            | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}'
     )
 }
 
@@ -73,7 +73,13 @@ pub fn normalize(path: &str) -> String {
     }
     let mut joined = parts.join("/");
     if joined.is_empty() {
-        return if absolute { "/".into() } else if trailing { "./".into() } else { ".".into() };
+        return if absolute {
+            "/".into()
+        } else if trailing {
+            "./".into()
+        } else {
+            ".".into()
+        };
     }
     if trailing {
         joined.push('/');

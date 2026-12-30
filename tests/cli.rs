@@ -155,7 +155,8 @@ fn prints_the_check_as_json_for_a_tool_each_gate_with_its_status_and_exits_the_s
         .iter()
         .map(|gate| {
             let mut kept = gate.clone();
-            let timed = kept.as_object_mut().expect("a gate").shift_remove("durationMs").is_some_and(|ms| ms.is_number());
+            let timed =
+                kept.as_object_mut().expect("a gate").shift_remove("durationMs").is_some_and(|ms| ms.is_number());
             kept["timed"] = json!(timed);
             kept
         })

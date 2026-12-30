@@ -28,15 +28,8 @@ const FIELDS: [&str; 14] = [
     "each",
 ];
 const WATCH_FIELDS: [&str; 6] = ["run", "cycleStart", "cycleEnd", "failed", "sync", "frozen"];
-const FILE_FIELDS: [&str; 7] = [
-    "gates",
-    "maxTimeoutSeconds",
-    "showAllPasses",
-    "maxSendBacks",
-    "maxReportChars",
-    "maxTotalReportChars",
-    "prompts",
-];
+const FILE_FIELDS: [&str; 7] =
+    ["gates", "maxTimeoutSeconds", "showAllPasses", "maxSendBacks", "maxReportChars", "maxTotalReportChars", "prompts"];
 
 /** In the arguments of a gate: the changed files it looks at, and the commit of the turn start. */
 pub const FILES: &str = "{files}";
@@ -62,10 +55,10 @@ pub struct Prompts {
 }
 
 fn to_prompt(value: &Value) -> Option<Prompt> {
-    if let Value::String(text) = value {
-        if !text.is_empty() {
-            return Some(Prompt { text: text.clone(), replace: false });
-        }
+    if let Value::String(text) = value
+        && !text.is_empty()
+    {
+        return Some(Prompt { text: text.clone(), replace: false });
     }
     let record = value.as_object()?;
     if record.len() != 1 {
@@ -129,8 +122,7 @@ struct GatesFile {
 
 fn file_of(text: Option<&str>, file: &str) -> Res<GatesFile> {
     let Some(text) = text else { return Ok(GatesFile::default()) };
-    let parsed: Value =
-        serde_json::from_str(text).map_err(|error| format!("{file} is not valid JSON: {error}."))?;
+    let parsed: Value = serde_json::from_str(text).map_err(|error| format!("{file} is not valid JSON: {error}."))?;
     let shape = || {
         format!(
             "{file} holds \"gates\", a list of gates, \"maxTimeoutSeconds\", the most seconds a gate may take, \
@@ -344,10 +336,10 @@ fn to_gate(entry: &Entry, max_timeout_seconds: f64, shared_report_chars: Option<
         return refuse("compare is \"turn-start\"");
     }
     let compared = compare.is_some();
-    if let Some(narrowed) = [FILES, DIRS].iter().find(|token| run.iter().any(|word| word == *token)) {
-        if compared {
-            return Err(format!("a compared gate reads the whole project: it takes no {narrowed}"));
-        }
+    if let Some(narrowed) = [FILES, DIRS].iter().find(|token| run.iter().any(|word| word == *token))
+        && compared
+    {
+        return Err(format!("a compared gate reads the whole project: it takes no {narrowed}"));
     }
     let ignore_lines = entry.get("ignoreLines");
     if ignore_lines.is_some() && !is_pattern(ignore_lines) {

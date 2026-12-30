@@ -4,7 +4,8 @@ use crate::js::{Res, basename, dirname, exists, join, now_ms};
 use crate::projects::{Project, dirs_of, projects_of};
 use crate::report_cache::{cache_reports, cached_reports};
 use crate::run::{
-    Outcome, check, check_each, files_of, given_dirs, given_files, missing_tool, names_files, whole_check, whole_project,
+    Outcome, check, check_each, files_of, given_dirs, given_files, missing_tool, names_files, whole_check,
+    whole_project,
 };
 use crate::snapshot::{
     changed_since, commit_named, empty_commit, has_commit, last_commit, list_files, shared_dir, snapshot, working_tree,
@@ -222,7 +223,13 @@ fn projects_in(root: &str, gate: &Gate, marker: &str, matching: &[String]) -> Ve
         .collect()
 }
 
-fn checked_turn(changed: Vec<String>, results: Vec<Ran>, started: Instant, notes: Vec<String>, config: Gates) -> CheckedTurn {
+fn checked_turn(
+    changed: Vec<String>,
+    results: Vec<Ran>,
+    started: Instant,
+    notes: Vec<String>,
+    config: Gates,
+) -> CheckedTurn {
     let skipped = results.iter().filter(|(_, outcome)| outcome.is_none()).map(|(gate, _)| gate.name.clone()).collect();
     CheckedTurn {
         changed,
@@ -258,7 +265,8 @@ pub fn check_all(root: &str, since: Option<&str>) -> Res<CheckedTurn> {
     let files = changed_since(root, &from, &working_tree(root)?)?;
     let config = gates_of(&read_gates_files(root)?)?;
     let left_out = |gate: &Gate| since.is_some() && gate.compared && !files_of(gate, &files).is_empty();
-    let unjudged: Vec<String> = config.gates.iter().filter(|gate| left_out(gate)).map(|gate| gate.name.clone()).collect();
+    let unjudged: Vec<String> =
+        config.gates.iter().filter(|gate| left_out(gate)).map(|gate| gate.name.clone()).collect();
     let judged: Vec<Gate> = config.gates.iter().filter(|gate| !left_out(gate)).cloned().collect();
     // Said through the environment of the command of each gate: a check runs alone in this process.
     whole_check();
