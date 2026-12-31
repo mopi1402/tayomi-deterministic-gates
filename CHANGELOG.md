@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The engine is on npm again, as `@tayomi/deterministic-gates`: a dev dependency with the four builds and no install script
+
 ## 1.1.0
 
 ### Added

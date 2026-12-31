@@ -111,6 +111,21 @@ fn runs_a_helper_a_gates_file_still_names_under_src_where_the_helpers_were_befor
     assert_eq!(own.args, ["helper", "new-suppressions"]);
 }
 
+#[test]
+fn runs_the_script_of_the_engine_stripped_of_its_types_where_the_engine_holds_no_other() {
+    let _serial = serial();
+    let root = root();
+    // An engine installed as a package holds its scripts as JavaScript: Node strips no type under node_modules.
+    let package = plugin_at(Some("1.0.0"));
+    write_file(&package.folder, "helpers/new-clones.js", "");
+    write_file(&package.folder, "helpers/tsc.ts", "");
+    write_file(&package.folder, "helpers/tsc.js", "");
+    let script = |name: &str| command_of(&root.path, name, &root.path).expect("a command").args.concat();
+    assert!(script("{engine}/helpers/new-clones.ts").ends_with("/helpers/new-clones.js"));
+    assert!(script("{engine}/helpers/tsc.ts").ends_with("/helpers/tsc.ts"));
+    assert!(script("{engine}/helpers/new-crap.ts").ends_with("/helpers/new-crap.ts"));
+}
+
 // "runs a script of the engine and a script of the repo on Node"
 #[test]
 fn runs_a_script_of_the_engine_and_a_script_of_the_repo_on_node() {

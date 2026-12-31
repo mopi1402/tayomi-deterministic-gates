@@ -134,7 +134,7 @@ curl -fsSL https://github.com/mopi1402/tayomi-deterministic-gates/releases/lates
 ./deterministic-gates/deterministic-gates check --since "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
 ```
 
-There is an archive for `linux-x64`, `linux-arm64`, `darwin-arm64` and `darwin-x64`: see [in a CI or a git hook](docs/requirements.md#in-a-ci-or-a-git-hook).
+There is an archive for `linux-x64`, `linux-arm64`, `darwin-arm64` and `darwin-x64`, and the same engine is on npm, as `@tayomi/deterministic-gates`, for a repo that would rather pin it as a dev dependency: see [in a CI or a git hook](docs/requirements.md#in-a-ci-or-a-git-hook).
 
 Every gate runs on the files that differ between that commit and the working tree, so a file not committed yet counts, an untracked one too, and the command exits with 1 when a gate fails. The commit must be in the clone: a CI that clones only the last commits, as GitLab does, needs `GIT_DEPTH: 0` on the job, or a `git fetch` of the base before, else the command exits with 2. Without `--since`, it checks the whole repo, as before adopting the gates. With `--format json`, it prints each gate and its status for a tool to read: see [the whole check](docs/turn.md#the-whole-check).
 

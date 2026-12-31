@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { commandOf } from "./core/run.ts";
 import { COUNTS, HEADER } from "./vitest-state-reporter.ts";
@@ -53,7 +53,7 @@ function main(root: string, args: string[]): void {
     console.log(ng.missing);
     process.exit(1);
   }
-  const reporter = join(import.meta.dirname, "vitest-state-reporter.ts");
+  const reporter = join(import.meta.dirname, `vitest-state-reporter${extname(import.meta.filename)}`);
   const watch = spawn(ng.file, [...ng.args, "test", "--watch", `--reporters=${reporter}`, ...args], {
     env: { ...process.env, NG_TEST_LOG: "1" },
     stdio: ["ignore", "pipe", "pipe"],

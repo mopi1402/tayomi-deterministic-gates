@@ -9,6 +9,7 @@
         "helpers/type-errors.ts",
         "helpers/vitest-state-reporter.ts",
         "hooks/register.ts",
+        "npm/deterministic-gates.ts",
         "integration/temp.ts"
       ],
       "ignoreDependencies": ["claude-code"]

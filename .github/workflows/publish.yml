@@ -1,0 +1,62 @@
+name: Publish
+
+# A GitHub release stages its version on npm, through npm's trusted publishing: no token, GitHub proves to npm
+# which workflow of which repo is publishing, and npm records it as the package's provenance. The version goes
+# live only once a maintainer approves it on npmjs.com with 2FA, so a compromised workflow cannot publish on its own.
+# What is staged is the package npm.ts makes: the builds of the engine the plugin holds, for a repo that takes the
+# engine as a dev dependency.
+on:
+  release:
+    types: [published]
+
+# Read only by default: the publish job alone asks for more.
+permissions:
+  contents: read
+
+jobs:
+  # The whole CI, integrations included: nothing is published unless all of it passes.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  # A version with a pre-release suffix, a beta, is not staged on npm: the tag is checked against the version below.
+  publish:
+    needs: ci
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      # The OIDC token npm reads to trust this workflow.
+      id-token: write
+    steps:
+      # Each action is pinned to the commit of its release: a tag can be moved to other code, a commit cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      # The release must name the version the package holds, or npm would get another one than the tag says.
+      - name: Check the tag against the version
+        run: |
+          version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)"
+          test "${GITHUB_REF_NAME}" = "v${version}" || { echo "The tag ${GITHUB_REF_NAME} is not v${version}."; exit 1; }
+
+      # The package holds the builds the plugin holds: nothing is built here.
+      - name: Check the builds were made from the Rust code of this commit, and match the list of their checksums
+        run: |
+          test "$(cat engine/SOURCE)" = "$(sh .github/mark.sh)" || { echo "The builds in engine/ are not the ones of the Rust code."; exit 1; }
+          cd engine && sha256sum --check --strict SHA256SUMS
+
+      # The scripts are stripped of their types by the TypeScript the lockfile pins.
+      - run: pnpm install --frozen-lockfile
+
+      # Staged publishing needs npm 11.15.0 or later. Approve the staged version under the package's Staged Packages
+      # tab on npmjs.com, or with npm stage approve <stage-id>.
+      - name: Stage
+        run: |
+          npm --version
+          node scripts/npm.ts "${RUNNER_TEMP}/npm"
+          cd "${RUNNER_TEMP}/npm"
+          npm stage publish --provenance --access public

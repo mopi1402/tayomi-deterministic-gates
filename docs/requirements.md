@@ -71,6 +71,15 @@ RUN curl -fsSL https://github.com/mopi1402/tayomi-deterministic-gates/releases/d
 - The tool of each gate, installed on the runner as on a developer's machine.
 - The commit given to `--since`, present in the clone. A CI that clones only the last commits, as GitLab does, needs `GIT_DEPTH: 0` on the job, or a `git fetch` of the base before.
 
+A repo that has a `package.json` can take the engine as a dev dependency instead: the package holds the four builds and no script that runs at install.
+
+```
+npm install --save-dev @tayomi/deterministic-gates
+npx --no deterministic-gates check --since "$(git merge-base origin/main HEAD)"
+```
+
+The version is then the one the lockfile of the repo pins.
+
 ## Examples
 
 Each example names the catalogs to copy gates from, and what the machine needs for all their gates. A gate you do not copy asks for nothing.
@@ -139,9 +148,9 @@ Copy the gates of both catalogs into the one `.gates.json`: the machine needs wh
 
 The job runs `check --since` on what the branch brings.
 
-| Needed on the runner                          | For                                  |
-| --------------------------------------------- | ------------------------------------ |
-| the archive of the release for its platform   | the command itself                   |
-| Node 24.2 or later                            | the gates listed under [Node](#node) |
-| every tool the gates of `.gates.json` name    | the gates                            |
-| the whole history, or the base commit fetched | `--since`                            |
+| Needed on the runner                           | For                                  |
+| ---------------------------------------------- | ------------------------------------ |
+| the archive of the release, or the npm package | the command itself                   |
+| Node 24.2 or later                             | the gates listed under [Node](#node) |
+| every tool the gates of `.gates.json` name     | the gates                            |
+| the whole history, or the base commit fetched  | `--since`                            |

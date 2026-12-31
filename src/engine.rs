@@ -44,9 +44,17 @@ pub fn launcher_of_another_plugin() -> Option<String> {
     (own != named && launcher.is_file()).then(|| launcher.to_string_lossy().into_owned())
 }
 
-/** A script of this engine, by its path in the folder of the engine. */
+/**
+ * A script of this engine, by its path in the folder of the engine. An engine installed as a package holds its scripts
+ * stripped of their types, as JavaScript, since Node strips none under node_modules: the script named is then that one.
+ */
 pub(crate) fn engine_script(name: &str) -> String {
-    resolve(&[&engine_dir(), name])
+    let script = resolve(&[&engine_dir(), name]);
+    let stripped = std::path::Path::new(&script).with_extension("js");
+    if !std::path::Path::new(&script).is_file() && stripped.is_file() {
+        return stripped.to_string_lossy().into_owned();
+    }
+    script
 }
 
 /** This program, to run again as a watch supervisor or as a helper: a test names the built one, being another. */

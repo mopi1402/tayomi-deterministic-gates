@@ -15,5 +15,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["helpers", "scripts", "hooks/waive-line*.ts", "integration/*.ts"]
+  "include": ["helpers", "npm", "scripts", "hooks/waive-line*.ts", "integration/*.ts"]
 }

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { listFiles } from "./core/snapshot.ts";
 
@@ -107,7 +107,7 @@ function main(args: string[]): void {
   // Run as a test runner of its own, even from inside another node --test, as the tests of this engine do.
   const { NODE_TEST_CONTEXT: _nested, ...env } = process.env;
   // Beside this file.
-  const reporter = pathToFileURL(join(import.meta.dirname, "test-reporter.ts")).href;
+  const reporter = pathToFileURL(join(import.meta.dirname, `test-reporter${extname(import.meta.filename)}`)).href;
   const run = spawnSync(
     process.execPath,
     ["--test", `--test-reporter=${reporter}`, "--test-reporter-destination=stdout", ...related],

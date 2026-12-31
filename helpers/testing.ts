@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -32,6 +32,31 @@ export function writeFiles(repo: string, files: Record<string, string>): void {
   }
 }
 
-export function writeGates(repo: string, ...gates: object[]): void {
+function writeGates(repo: string, ...gates: object[]): void {
   writeFileSync(join(repo, ".gates.json"), JSON.stringify({ gates }));
+}
+
+/**
+ * What `check` prints, started by the command given, in a repo whose one gate names a script of the catalog and whose
+ * turn adds what that script refuses: the engine as a machine with no plugin runs it. Asserts nothing but its exit.
+ */
+export function refusedByACatalogScript(command: string[]): string {
+  const repo = tempRepo();
+  try {
+    writeGates(repo, {
+      name: "no-new-bulk-suppressions",
+      severity: "error",
+      files: "eslint-suppressions\\.json$",
+      run: ["{engine}/helpers/bulk-suppressions.ts", "{turn}", "{files}"],
+    });
+    writeFiles(repo, { "eslint-suppressions.json": '{"a.ts":{"no-console":{"count":1}}}' });
+    commitAll(repo, "one suppression");
+    writeFiles(repo, { "eslint-suppressions.json": '{"a.ts":{"no-console":{"count":3}}}' });
+    const [file = "", ...args] = [...command, "check", "--since", "HEAD"];
+    const checked = spawnSync(file, args, { cwd: repo, encoding: "utf8" });
+    if (checked.status !== 1) throw new Error(`check exited with ${String(checked.status)}: ${checked.stderr}`);
+    return checked.stdout;
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 }

@@ -74,7 +74,7 @@ export function folder(): string {
 let engine: string | undefined;
 
 /** The engine, built from the sources of this folder, once. */
-function built(): string {
+export function built(): string {
   if (engine === undefined) {
     const manifest = join(PLUGIN, "Cargo.toml");
     execFileSync("cargo", ["build", "--release", "--quiet", "--manifest-path", manifest], { stdio: "inherit" });
